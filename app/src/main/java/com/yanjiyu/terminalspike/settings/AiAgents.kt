@@ -51,8 +51,12 @@ data class AiAgent(
 data class AiAgents(
     val entries: List<AiAgent> = defaultEntries,
     val defaultId: String = "",
+    val tapRunsDefault: Boolean = false,
 ) {
     val defaultAgent: AiAgent? get() = entries.firstOrNull { it.id == defaultId }
+
+    /** The agent a gesture runs directly; null means show the run list. */
+    fun agentFor(doubleTap: Boolean): AiAgent? = defaultAgent?.takeIf { doubleTap != tapRunsDefault }
 
     fun isValid(): Boolean = entries.size <= MAX_ENTRIES &&
         entries.map { it.id }.distinct().size == entries.size &&
@@ -71,7 +75,7 @@ data class AiAgents(
 
     fun toProto(): AiAgentConfiguration {
         require(isValid())
-        return AiAgentConfiguration.newBuilder().setDefaultId(defaultId)
+        return AiAgentConfiguration.newBuilder().setDefaultId(defaultId).setTapRunsDefault(tapRunsDefault)
             .addAllEntries(entries.map {
                 AiAgentCommand.newBuilder().setId(it.id).setName(it.name).setCommand(it.command)
                     .setModel(it.model).setEffort(it.effort).build()
@@ -91,6 +95,7 @@ data class AiAgents(
             AiAgents(
                 settings.aiAgents.entriesList.map { AiAgent(it.id, it.name, it.command, it.model, it.effort) },
                 settings.aiAgents.defaultId,
+                settings.aiAgents.tapRunsDefault,
             )
         }
     }

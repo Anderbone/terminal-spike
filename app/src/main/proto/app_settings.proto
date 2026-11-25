@@ -101,8 +101,10 @@ message AppSettings {
 
 message AiAgentConfiguration {
   repeated AiAgentCommand entries = 1;
-  // Empty means always show the picker.
+  // Empty means every AI key gesture shows the run list.
   string default_id = 2;
+  // False: tap shows the run list and double-tap runs the default. True swaps the gestures.
+  bool tap_runs_default = 3;
 }
 
 message AiAgentCommand {

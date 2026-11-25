@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.yanjiyu.terminalspike.settings.AiAgents
 import com.yanjiyu.terminalspike.ui.terminal.AiAgentEditorDialog
 import com.yanjiyu.terminalspike.ui.terminal.AiAgentPickerDialog
+import com.yanjiyu.terminalspike.ui.terminal.AiAgentRunListDialog
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,6 +74,7 @@ class AiAgentDialogsTest {
         val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ai-agent-launcher.png")
             .outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        composeRule.onNodeWithTag("ai_agent_gesture_tap_default").performScrollTo().performClick()
         composeRule.onNodeWithTag("ai_agent_picker_save").performClick()
         composeRule.onNodeWithText("Could not save. Try again.")
             .performScrollTo().assertIsDisplayed()
@@ -84,6 +86,7 @@ class AiAgentDialogsTest {
             assertEquals("high", saved?.defaultAgent?.effort)
             assertEquals("haiku", saved?.entries?.first { it.id == "claude" }?.model)
             assertEquals("low", saved?.entries?.first { it.id == "claude" }?.effort)
+            assertTrue(saved?.tapRunsDefault == true)
             show.value = true
         }
         composeRule.onNodeWithText("Launch").assertDoesNotExist()
@@ -91,6 +94,27 @@ class AiAgentDialogsTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Edit AI Agents").performClick()
         composeRule.runOnIdle { assertEquals(1, edits) }
+    }
+
+    @Test
+    fun runListRunsTheChosenAgentOrOpensSettings() {
+        val ran = mutableListOf<String>()
+        var configures = 0
+        composeRule.setContent {
+            MaterialTheme {
+                AiAgentRunListDialog(
+                    AiAgents(defaultId = "codex"),
+                    onRun = { ran += it.launchCommand }, onConfigure = { configures++ }, onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Default").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_agent_quick_run_claude").performClick()
+        composeRule.onNodeWithTag("ai_agent_run_list_configure").performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("claude"), ran)
+            assertEquals(1, configures)
+        }
     }
 
     @Test

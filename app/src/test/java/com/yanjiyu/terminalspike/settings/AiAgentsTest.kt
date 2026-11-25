@@ -24,11 +24,28 @@ class AiAgentsTest {
         val custom = AiAgent("custom", "My agent", "my-agent --resume 'my project'")
         for (agents in listOf(
             AiAgents(listOf(custom), custom.id), AiAgents(listOf(custom)), AiAgents(emptyList()),
+            AiAgents(listOf(custom), custom.id, tapRunsDefault = true),
         )) {
             val settings = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(agents.toProto()).build()
             val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
             assertEquals(agents, AiAgents.from(AppSettingsSerializer.readFrom(ByteArrayInputStream(bytes))))
         }
+    }
+
+    @Test
+    fun tapShowsListAndDoubleTapRunsDefaultUnlessSwapped() {
+        val noDefault = AiAgents()
+        assertFalse(noDefault.tapRunsDefault)
+        assertNull(noDefault.agentFor(doubleTap = false))
+        assertNull(noDefault.agentFor(doubleTap = true))
+        assertNull(noDefault.copy(tapRunsDefault = true).agentFor(doubleTap = false))
+
+        val withDefault = AiAgents(defaultId = "claude")
+        assertNull(withDefault.agentFor(doubleTap = false))
+        assertEquals("claude", withDefault.agentFor(doubleTap = true)?.id)
+        val swapped = withDefault.copy(tapRunsDefault = true)
+        assertEquals("claude", swapped.agentFor(doubleTap = false)?.id)
+        assertNull(swapped.agentFor(doubleTap = true))
     }
 
     @Test

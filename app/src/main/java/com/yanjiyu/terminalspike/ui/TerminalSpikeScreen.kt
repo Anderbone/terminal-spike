@@ -736,6 +736,7 @@ fun TerminalSpikeScreen(
     var focusSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     var findSessionId by remember { mutableStateOf<Long?>(null) }
     var aiAgentPickerTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var aiAgentRunListTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showAiAgentEditor by rememberSaveable { mutableStateOf(false) }
     var snippetPickerTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var restoreTerminalFocusAfterSnippetPicker by remember { mutableStateOf(false) }
@@ -910,6 +911,16 @@ fun TerminalSpikeScreen(
         tmuxSwitcherRequests.close(owner)
         tmuxSwitcherOwner = null
         tmuxSwitcherCatalog = null
+    }
+
+    fun activateAiAgentKey(doubleTap: Boolean) {
+        val agent = state.aiAgents.agentFor(doubleTap)
+        if (agent == null) {
+            aiAgentRunListTargetId = state.activeSessionId
+        } else {
+            terminalInputFocusRequester.resetComposingInput()
+            viewModel.runAiAgent(agent.id, state.activeSessionId)
+        }
     }
 
     fun openTmuxSessionSwitcher(sessionId: Long) {
@@ -1764,14 +1775,8 @@ fun TerminalSpikeScreen(
                                                 }
                                                 TerminalLocalAccessoryAction.SNIPPETS ->
                                                     showTools(ToolSection.SNIPPETS, state.activeSessionId)
-                                                TerminalLocalAccessoryAction.AI_AGENTS -> {
-                                                    val default = state.aiAgents.defaultAgent
-                                                    if (default == null) aiAgentPickerTargetId = state.activeSessionId
-                                                    else {
-                                                        terminalInputFocusRequester.resetComposingInput()
-                                                        viewModel.runAiAgent(default.id, state.activeSessionId)
-                                                    }
-                                                }
+                                                TerminalLocalAccessoryAction.AI_AGENTS ->
+                                                    activateAiAgentKey(doubleTap = false)
                                                 TerminalLocalAccessoryAction.TMUX_SESSIONS ->
                                                     openTmuxSessionSwitcher(state.activeSessionId)
                                                 TerminalLocalAccessoryAction.EXPANDED_KEYBOARD -> Unit // Owned by the accessory bar.
@@ -1786,6 +1791,8 @@ fun TerminalSpikeScreen(
                                         }
                                     },
                                     onEditAiAgents = { aiAgentPickerTargetId = state.activeSessionId },
+                                    onDoubleTapAiAgents = { activateAiAgentKey(doubleTap = true) },
+                                    aiAgentsTapRunsDefault = state.aiAgents.tapRunsDefault,
                                     onCustomize = { showTools(ToolSection.KEYS) },
                                     onSelectFiles = {
                                         imagePickerTargetSessionId = state.activeSessionId
@@ -2002,6 +2009,20 @@ fun TerminalSpikeScreen(
                 onSave = viewModel::saveAiAgents,
                 onEdit = { aiAgentPickerTargetId = null; showAiAgentEditor = true },
                 onDismiss = { aiAgentPickerTargetId = null },
+            )
+        }
+        aiAgentRunListTargetId?.let { targetId ->
+            if (state.sessions.none { it.id == targetId }) {
+                LaunchedEffect(targetId) { aiAgentRunListTargetId = null }
+            } else com.yanjiyu.terminalspike.ui.terminal.AiAgentRunListDialog(
+                agents = state.aiAgents,
+                onRun = { agent ->
+                    aiAgentRunListTargetId = null
+                    terminalInputFocusRequester.resetComposingInput()
+                    viewModel.runAiAgent(agent.id, targetId)
+                },
+                onConfigure = { aiAgentRunListTargetId = null; aiAgentPickerTargetId = targetId },
+                onDismiss = { aiAgentRunListTargetId = null },
             )
         }
         if (showAiAgentEditor) com.yanjiyu.terminalspike.ui.terminal.AiAgentEditorDialog(

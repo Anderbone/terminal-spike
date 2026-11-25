@@ -3,7 +3,7 @@
     <string name="ai_agents_title">AI Agents</string>
     <string name="ai_agents_choose">Choose AI agent, model and effort</string>
     <string name="ai_agents_edit">Edit AI Agents</string>
-    <string name="ai_agents_hint">Tap to run the default. Long-press AI to choose a model and effort.</string>
+    <string name="ai_agents_hint">Tap to choose an agent and double-tap to run the default. Long-press AI for settings.</string>
     <string name="ai_agents_no_default">No default (show list)</string>
     <string name="ai_agents_default">Default</string>
     <string name="ai_agents_name">Name</string>
@@ -21,4 +21,11 @@
     <string name="ai_agents_cli_default">Default</string>
     <string name="ai_agents_use_default">Use as default for the AI key</string>
     <string name="ai_agents_custom_options">Use Edit AI Agents to configure this command.</string>
+    <string name="ai_agents_configure">Settings</string>
+    <string name="ai_agents_gestures">AI key gestures</string>
+    <string name="ai_agents_tap_shows_list">Tap: choose from list · Double-tap: run default</string>
+    <string name="ai_agents_tap_runs_default">Tap: run default · Double-tap: choose from list</string>
+    <string name="ai_agents_gestures_no_default">No default is selected, so both gestures show the list.</string>
+    <string name="ai_agents_double_tap">Run default AI agent</string>
+    <string name="ai_agents_double_tap_list">Choose AI agent to run</string>
 </resources>

@@ -138,6 +138,31 @@ internal fun AiAgentPickerDialog(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 }
+                Text(
+                    stringResource(R.string.ai_agents_gestures), Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                listOf(false to R.string.ai_agents_tap_shows_list, true to R.string.ai_agents_tap_runs_default)
+                    .forEach { (tapRunsDefault, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                .selectable(
+                                    selected = draft.tapRunsDefault == tapRunsDefault,
+                                    enabled = !saving, role = Role.RadioButton,
+                                ) { draft = draft.copy(tapRunsDefault = tapRunsDefault); failed = false }
+                                .testTag("ai_agent_gesture_${if (tapRunsDefault) "tap_default" else "tap_list"}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = draft.tapRunsDefault == tapRunsDefault, onClick = null, enabled = !saving)
+                            Text(stringResource(label), Modifier.padding(start = 12.dp),
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                if (draft.defaultAgent == null) Text(
+                    stringResource(R.string.ai_agents_gestures_no_default),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (failed) Text(stringResource(R.string.ai_agents_save_failed), color = MaterialTheme.colorScheme.error)
             }
         },
@@ -206,11 +231,73 @@ private fun AiLaunchOption(
 }
 
 private val agentsSaver = listSaver<AiAgents, String>(
-    save = { listOf(it.defaultId) + it.entries.flatMap { entry -> listOf(entry.id, entry.name, entry.command, entry.model, entry.effort) } },
+    save = {
+        listOf(it.defaultId, it.tapRunsDefault.toString()) +
+            it.entries.flatMap { entry -> listOf(entry.id, entry.name, entry.command, entry.model, entry.effort) }
+    },
     restore = { values ->
-        AiAgents(values.drop(1).chunked(5).map { AiAgent(it[0], it[1], it[2], it[3], it[4]) }, values[0])
+        AiAgents(
+            values.drop(2).chunked(5).map { AiAgent(it[0], it[1], it[2], it[3], it[4]) },
+            values[0],
+            values[1].toBooleanStrict(),
+        )
     },
 )
+
+/** The AI key's quick list: choosing an entry runs it with its saved model and effort. */
+@Composable
+internal fun AiAgentRunListDialog(
+    agents: AiAgents,
+    onRun: (AiAgent) -> Unit,
+    onConfigure: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppDialog(
+        modifier = Modifier.testTag("ai_agent_run_list"),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ai_agents_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (agents.entries.isEmpty()) Text(
+                    stringResource(R.string.ai_agents_empty), Modifier.padding(vertical = 16.dp),
+                )
+                agents.entries.forEach { agent ->
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .testTag("ai_agent_quick_run_${agent.id}")
+                            .clickable(role = Role.Button) { onRun(agent) }
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(agent.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            if (agent.id == agents.defaultId) Text(
+                                stringResource(R.string.ai_agents_default),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Text(
+                            agent.launchCommand, fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onConfigure, modifier = Modifier.testTag("ai_agent_run_list_configure")) {
+                Text(stringResource(R.string.ai_agents_configure))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_agents_close)) }
+        },
+    )
+}
 
 @Composable
 internal fun AiAgentEditorDialog(

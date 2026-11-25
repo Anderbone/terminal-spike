@@ -4,7 +4,7 @@
     <string name="ai_agents_title">AI 智能体</string>
     <string name="ai_agents_choose">选择 AI 智能体、模型和推理强度</string>
     <string name="ai_agents_edit">编辑 AI 智能体</string>
-    <string name="ai_agents_hint">点按运行默认项，长按 AI 选择模型和推理强度。</string>
+    <string name="ai_agents_hint">单击选择智能体，双击运行默认项，长按 AI 打开设置。</string>
     <string name="ai_agents_no_default">无默认项（显示列表）</string>
     <string name="ai_agents_default">默认</string>
     <string name="ai_agents_name">名称</string>
@@ -22,4 +22,11 @@
     <string name="ai_agents_cli_default">默认</string>
     <string name="ai_agents_use_default">设为 AI 按键的默认项</string>
     <string name="ai_agents_custom_options">在“编辑 AI 智能体”中配置此命令。</string>
+    <string name="ai_agents_configure">设置</string>
+    <string name="ai_agents_gestures">AI 按键手势</string>
+    <string name="ai_agents_tap_shows_list">单击：从列表选择 · 双击：运行默认项</string>
+    <string name="ai_agents_tap_runs_default">单击：运行默认项 · 双击：从列表选择</string>
+    <string name="ai_agents_gestures_no_default">尚未选择默认项，两种手势都会显示列表。</string>
+    <string name="ai_agents_double_tap">运行默认 AI 智能体</string>
+    <string name="ai_agents_double_tap_list">选择要运行的 AI 智能体</string>
 </resources>

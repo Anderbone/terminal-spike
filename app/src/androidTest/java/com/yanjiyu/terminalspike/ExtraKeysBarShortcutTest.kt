@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -93,8 +94,9 @@ class ExtraKeysBarShortcutTest {
     }
 
     @Test
-    fun aiAgentTapRunsAndLongPressEditsWithoutAlsoRunning() {
-        var runs = 0
+    fun aiAgentTapDoubleTapAndLongPressStayDistinct() {
+        var taps = 0
+        var doubleTaps = 0
         var edits = 0
         composeRule.setContent {
             MaterialTheme {
@@ -105,8 +107,9 @@ class ExtraKeysBarShortcutTest {
                         customizationEnabled = true, inputTargetId = 11L,
                         bufferedInputSendEnabled = true,
                         bufferedInputDraftState = remember { BufferedInputDraftState() },
-                        onAction = { if ((it as? TerminalAccessoryAction.Local)?.action == TerminalLocalAccessoryAction.AI_AGENTS) runs++ },
+                        onAction = { if ((it as? TerminalAccessoryAction.Local)?.action == TerminalLocalAccessoryAction.AI_AGENTS) taps++ },
                         onEditAiAgents = { edits++ },
+                        onDoubleTapAiAgents = { doubleTaps++ },
                         onCustomize = {}, onSendBufferedInput = { _, _ -> true },
                         onBufferedInputModeChanged = {}, onDirectInputMode = {},
                     )
@@ -115,11 +118,16 @@ class ExtraKeysBarShortcutTest {
         }
         val agent = composeRule.onNodeWithContentDescription("AI Agents")
         agent.performClick()
-        composeRule.runOnIdle { assertEquals(1, runs) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { taps == 1 }
+        composeRule.runOnIdle { assertEquals(0, doubleTaps) }
+        agent.performTouchInput { doubleClick() }
+        composeRule.waitUntil(timeoutMillis = 5_000) { doubleTaps == 1 }
+        composeRule.runOnIdle { assertEquals(1, taps); assertEquals(0, edits) }
         agent.performTouchInput { down(center) }
         composeRule.waitUntil(timeoutMillis = 5_000) { edits == 1 }
         agent.performTouchInput { up() }
-        composeRule.runOnIdle { assertEquals(1, runs); assertEquals(1, edits) }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.runOnIdle { assertEquals(1, taps); assertEquals(1, doubleTaps); assertEquals(1, edits) }
     }
 
     @Test
