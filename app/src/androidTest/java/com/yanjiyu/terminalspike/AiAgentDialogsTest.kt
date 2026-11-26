@@ -130,7 +130,7 @@ class AiAgentDialogsTest {
         composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val panelHeight = composeRule.onNodeWithTag("ai_agent_editor").fetchSemanticsNode().boundsInRoot.height
-        assertTrue("Four agents should fit in a compact dialog", panelHeight <= 480f * context.resources.displayMetrics.density)
+        assertTrue("Five agents should fit in a compact dialog", panelHeight <= 560f * context.resources.displayMetrics.density)
         composeRule.onNodeWithTag("ai_agent_editor").assertIsDisplayed()
         val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ai-agents-compact.png")
@@ -151,10 +151,17 @@ class AiAgentDialogsTest {
             assertEquals("codex --resume", agents.value.defaultAgent?.command)
             show.value = true
         }
+        composeRule.onNodeWithTag("ai_agent_enabled_pi").performScrollTo().performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.runOnIdle {
+            assertFalse(agents.value.entries.first { it.id == "pi" }.enabled)
+            assertFalse(agents.value.enabledEntries.any { it.id == "pi" })
+            show.value = true
+        }
         composeRule.onNodeWithTag("ai_agent_no_default").performClick()
         composeRule.onNodeWithText("Save").performClick()
         composeRule.runOnIdle { assertNull(agents.value.defaultAgent); show.value = true }
-        for (name in listOf("Codex", "Claude", "pi", "OpenCode")) {
+        for (name in listOf("Codex", "Claude", "pi", "OpenCode", "Antigravity")) {
             composeRule.onNodeWithContentDescription("Delete $name").performScrollTo().performClick()
         }
         composeRule.onNodeWithText("Save").performClick()

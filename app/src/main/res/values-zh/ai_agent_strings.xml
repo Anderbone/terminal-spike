@@ -11,6 +11,7 @@
     <string name="ai_agents_command">命令</string>
     <string name="ai_agents_add">添加智能体</string>
     <string name="ai_agents_delete">删除 %1$s</string>
+    <string name="ai_agents_enable">在 AI 键列表中显示 %1$s</string>
     <string name="ai_agents_empty">尚无智能体，请在编辑中添加。</string>
     <string name="ai_agents_save">保存</string>
     <string name="ai_agents_cancel">取消</string>
@@ -29,4 +30,7 @@
     <string name="ai_agents_gestures_no_default">尚未选择默认项，两种手势都会显示列表。</string>
     <string name="ai_agents_double_tap">运行默认 AI 智能体</string>
     <string name="ai_agents_double_tap_list">选择要运行的 AI 智能体</string>
+    <string name="ai_agents_reorder">拖动以调整 %1$s 的顺序</string>
+    <string name="ai_agents_move_up">上移</string>
+    <string name="ai_agents_move_down">下移</string>
 </resources>

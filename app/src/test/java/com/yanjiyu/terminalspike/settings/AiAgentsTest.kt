@@ -11,9 +11,10 @@ import org.junit.Test
 
 class AiAgentsTest {
     @Test
-    fun untouchedInstallHasFourAgentsAndAlwaysShowsPicker() {
+    fun untouchedInstallHasFiveAgentsAndAlwaysShowsPicker() {
         val agents = AiAgents.from(AppSettingsSerializer.defaultValue)
-        assertEquals(listOf("Codex", "Claude", "pi", "OpenCode"), agents.entries.map { it.name })
+        assertEquals(listOf("Codex", "Claude", "pi", "OpenCode", "Antigravity"), agents.entries.map { it.name })
+        assertEquals("agy", agents.entries.last().command)
         assertEquals("codex --yolo", agents.entries.first().command)
         assertNull(agents.defaultAgent)
         assertTrue(agents.isValid())
@@ -30,6 +31,58 @@ class AiAgentsTest {
             val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
             assertEquals(agents, AiAgents.from(AppSettingsSerializer.readFrom(ByteArrayInputStream(bytes))))
         }
+    }
+
+    @Test
+    fun listSavedBeforeAntigravityGainsItOnceAndKeepsItDeletedAfterwards() {
+        val legacy = com.yanjiyu.terminalspike.core.data.settings.AiAgentConfiguration.newBuilder()
+            .setDefaultId("claude")
+            .addEntries(
+                com.yanjiyu.terminalspike.core.data.settings.AiAgentCommand.newBuilder()
+                    .setId("claude").setName("Claude").setCommand("claude").build(),
+            ).build()
+        val upgraded = AiAgents.from(AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(legacy).build())
+        assertEquals(listOf("claude", "agy"), upgraded.entries.map { it.id })
+        assertEquals("claude", upgraded.defaultAgent?.id)
+
+        val deleted = upgraded.without("agy")
+        val saved = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(deleted.toProto()).build()
+        assertEquals(listOf("claude"), AiAgents.from(saved).entries.map { it.id })
+    }
+
+    @Test
+    fun disabledAgentsStaySavedButLeaveTheRunListAndDefaultGesture() = runTest {
+        val agents = AiAgents(defaultId = "claude").let { all ->
+            all.copy(entries = all.entries.map { if (it.id == "claude" || it.id == "pi") it.copy(enabled = false) else it })
+        }
+        assertTrue(agents.isValid())
+        assertEquals(listOf("codex", "opencode", "agy"), agents.enabledEntries.map { it.id })
+        assertNull(agents.agentFor(doubleTap = true))
+        val settings = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(agents.toProto()).build()
+        val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
+        assertEquals(agents, AiAgents.from(AppSettingsSerializer.readFrom(ByteArrayInputStream(bytes))))
+    }
+
+    @Test
+    fun movingAnAgentReordersWithinBoundsAndSurvivesSerialization() = runTest {
+        val agents = AiAgents(defaultId = "claude")
+        val moved = agents.moved("agy", -4)
+        assertEquals(listOf("agy", "codex", "claude", "pi", "opencode"), moved.entries.map { it.id })
+        assertEquals(moved, moved.moved("agy", -1))
+        assertEquals(listOf("codex", "claude", "pi", "opencode", "agy"), moved.moved("agy", 99).entries.map { it.id })
+        assertEquals("claude", moved.defaultAgent?.id)
+        val settings = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(moved.toProto()).build()
+        val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
+        assertEquals(moved, AiAgents.from(AppSettingsSerializer.readFrom(ByteArrayInputStream(bytes))))
+    }
+
+    @Test
+    fun providerFollowsTheInvokedProgram() {
+        assertEquals(AiProvider.OPENAI, AiAgent("x", "X", "codex --yolo").provider)
+        assertEquals(AiProvider.ANTHROPIC, AiAgent("x", "X", "/usr/local/bin/claude").provider)
+        assertEquals(AiProvider.GOOGLE, AiAgent("x", "X", "agy").provider)
+        assertEquals(AiProvider.PI, AiAgent("pi", "pi", "./run-pi.sh").provider)
+        assertEquals(AiProvider.OTHER, AiAgent("mine", "Mine", "my-agent").provider)
     }
 
     @Test

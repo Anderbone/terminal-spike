@@ -10,6 +10,7 @@ data class AiAgent(
     val command: String,
     val model: String = "",
     val effort: String = "",
+    val enabled: Boolean = true,
 ) {
     // Only append arguments to direct invocations. Shell scripts and wrappers keep their exact command.
     val cli: String? get() {
@@ -17,6 +18,12 @@ data class AiAgent(
         if (Regex("(?:^|\\s)(?:--model|-m|--effort|-c|--config|--)(?:\\s|=|$)").containsMatchIn(command)) return null
         return Regex("^\\s*(?:[A-Za-z0-9_./~-]+/)?(codex|claude)(?:\\s|$)")
             .find(command)?.groupValues?.get(1)
+    }
+
+    /** The provider whose badge identifies this entry, from the invoked program or the entry id. */
+    val provider: AiProvider get() {
+        val program = command.trim().substringBefore(' ').substringAfterLast('/').lowercase()
+        return AiProvider.forProgram(program) ?: AiProvider.forProgram(id.lowercase()) ?: AiProvider.OTHER
     }
 
     val modelPresets: List<String> get() = when (cli) {
@@ -55,8 +62,12 @@ data class AiAgents(
 ) {
     val defaultAgent: AiAgent? get() = entries.firstOrNull { it.id == defaultId }
 
+    /** The entries the AI key's run list offers. */
+    val enabledEntries: List<AiAgent> get() = entries.filter { it.enabled }
+
     /** The agent a gesture runs directly; null means show the run list. */
-    fun agentFor(doubleTap: Boolean): AiAgent? = defaultAgent?.takeIf { doubleTap != tapRunsDefault }
+    fun agentFor(doubleTap: Boolean): AiAgent? =
+        defaultAgent?.takeIf { it.enabled && doubleTap != tapRunsDefault }
 
     fun isValid(): Boolean = entries.size <= MAX_ENTRIES &&
         entries.map { it.id }.distinct().size == entries.size &&
@@ -68,6 +79,15 @@ data class AiAgents(
                 it.launchOptionsAreValid()
         } && (defaultId.isEmpty() || defaultAgent != null)
 
+    /** Moves [id] by [offset] positions, clamped to the list. */
+    fun moved(id: String, offset: Int): AiAgents {
+        val from = entries.indexOfFirst { it.id == id }
+        if (from < 0) return this
+        val to = (from + offset).coerceIn(0, entries.lastIndex)
+        if (to == from) return this
+        return copy(entries = entries.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
     fun without(id: String): AiAgents = copy(
         entries = entries.filterNot { it.id == id },
         defaultId = defaultId.takeUnless { it == id }.orEmpty(),
@@ -76,9 +96,10 @@ data class AiAgents(
     fun toProto(): AiAgentConfiguration {
         require(isValid())
         return AiAgentConfiguration.newBuilder().setDefaultId(defaultId).setTapRunsDefault(tapRunsDefault)
+            .addAllOfferedDefaultIds(defaultEntries.map { it.id })
             .addAllEntries(entries.map {
                 AiAgentCommand.newBuilder().setId(it.id).setName(it.name).setCommand(it.command)
-                    .setModel(it.model).setEffort(it.effort).build()
+                    .setModel(it.model).setEffort(it.effort).setDisabled(!it.enabled).build()
             }).build()
     }
 
@@ -89,14 +110,36 @@ data class AiAgents(
             AiAgent("claude", "Claude", "claude"),
             AiAgent("pi", "pi", "pi"),
             AiAgent("opencode", "OpenCode", "opencode"),
+            AiAgent("agy", "Antigravity", "agy"),
         )
 
+        /** Built-ins that every list saved before `offered_default_ids` had already been offered. */
+        private val legacyOfferedDefaultIds = listOf("codex", "claude", "pi", "opencode")
+
         fun from(settings: AppSettings): AiAgents = if (!settings.hasAiAgents()) AiAgents() else {
+            val saved = settings.aiAgents.entriesList.map { AiAgent(it.id, it.name, it.command, it.model, it.effort, !it.disabled) }
+            val offered = settings.aiAgents.offeredDefaultIdsList.ifEmpty { legacyOfferedDefaultIds }.toSet()
+            val added = defaultEntries.filter { it.id !in offered && saved.none { entry -> entry.id == it.id } }
             AiAgents(
-                settings.aiAgents.entriesList.map { AiAgent(it.id, it.name, it.command, it.model, it.effort) },
+                (saved + added).take(maxOf(saved.size, MAX_ENTRIES)),
                 settings.aiAgents.defaultId,
                 settings.aiAgents.tapRunsDefault,
             )
+        }
+    }
+}
+
+enum class AiProvider {
+    OPENAI, ANTHROPIC, GOOGLE, PI, OPENCODE, OTHER;
+
+    companion object {
+        fun forProgram(program: String): AiProvider? = when (program) {
+            "codex" -> OPENAI
+            "claude" -> ANTHROPIC
+            "agy", "antigravity", "gemini" -> GOOGLE
+            "pi" -> PI
+            "opencode" -> OPENCODE
+            else -> null
         }
     }
 }

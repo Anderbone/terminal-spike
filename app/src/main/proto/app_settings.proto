@@ -105,6 +105,9 @@ message AiAgentConfiguration {
   string default_id = 2;
   // False: tap shows the run list and double-tap runs the default. True swaps the gestures.
   bool tap_runs_default = 3;
+  // Built-in entry ids already offered to this list, so later built-ins are appended once and a
+  // deleted built-in stays deleted. Empty means a list saved before this field existed.
+  repeated string offered_default_ids = 4;
 }
 
 message AiAgentCommand {
@@ -114,4 +117,6 @@ message AiAgentCommand {
   // Empty values inherit the CLI's own settings.
   string model = 4;
   string effort = 5;
+  // Disabled entries stay saved but are hidden from the AI key's run list.
+  bool disabled = 6;
 }

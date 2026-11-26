@@ -10,6 +10,7 @@
     <string name="ai_agents_command">Command</string>
     <string name="ai_agents_add">Add agent</string>
     <string name="ai_agents_delete">Delete %1$s</string>
+    <string name="ai_agents_enable">Show %1$s in the AI key list</string>
     <string name="ai_agents_empty">No agents. Add one in Edit.</string>
     <string name="ai_agents_save">Save</string>
     <string name="ai_agents_cancel">Cancel</string>
@@ -28,4 +29,7 @@
     <string name="ai_agents_gestures_no_default">No default is selected, so both gestures show the list.</string>
     <string name="ai_agents_double_tap">Run default AI agent</string>
     <string name="ai_agents_double_tap_list">Choose AI agent to run</string>
+    <string name="ai_agents_reorder">Drag to reorder %1$s</string>
+    <string name="ai_agents_move_up">Move up</string>
+    <string name="ai_agents_move_down">Move down</string>
 </resources>

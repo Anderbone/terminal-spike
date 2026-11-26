@@ -2014,16 +2014,20 @@ fun TerminalSpikeScreen(
         aiAgentRunListTargetId?.let { targetId ->
             if (state.sessions.none { it.id == targetId }) {
                 LaunchedEffect(targetId) { aiAgentRunListTargetId = null }
-            } else com.yanjiyu.terminalspike.ui.terminal.AiAgentRunListDialog(
-                agents = state.aiAgents,
-                onRun = { agent ->
-                    aiAgentRunListTargetId = null
-                    terminalInputFocusRequester.resetComposingInput()
-                    viewModel.runAiAgent(agent.id, targetId)
-                },
-                onConfigure = { aiAgentRunListTargetId = null; aiAgentPickerTargetId = targetId },
-                onDismiss = { aiAgentRunListTargetId = null },
-            )
+            } else {
+                // The run list is a non-focusable popup, so Back reaches the activity instead.
+                BackHandler { aiAgentRunListTargetId = null }
+                com.yanjiyu.terminalspike.ui.terminal.AiAgentRunListDialog(
+                    agents = state.aiAgents,
+                    onRun = { agent ->
+                        aiAgentRunListTargetId = null
+                        terminalInputFocusRequester.resetComposingInput()
+                        viewModel.runAiAgent(agent.id, targetId)
+                    },
+                    onConfigure = { aiAgentRunListTargetId = null; aiAgentPickerTargetId = targetId },
+                    onDismiss = { aiAgentRunListTargetId = null },
+                )
+            }
         }
         if (showAiAgentEditor) com.yanjiyu.terminalspike.ui.terminal.AiAgentEditorDialog(
             agents = state.aiAgents,
