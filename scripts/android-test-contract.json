@@ -138,6 +138,17 @@
       "tests": [
         "com.yanjiyu.terminalspike.localarch.LocalBrowserDeviceTest#externalBrowserReturnsAuthorizationToThePhoneLoopbackListener"
       ]
+    },
+    {
+      "id": "local-phone-folder-opt-in",
+      "reason": "Requires an authorized phone, an explicit phoneFiles or phoneAllFiles opt-in, and disposable shared-storage fixtures.",
+      "suites": [
+        "full"
+      ],
+      "tests": [
+        "com.yanjiyu.terminalspike.localarch.control.PhoneFilesDeviceTest#allFilesGrantControlsDirectGuestAccess",
+        "com.yanjiyu.terminalspike.localarch.control.PhoneFilesDeviceTest#selectedFolderAllowsReadingAndDeletingOnlyCurrentFiles"
+      ]
     }
   ],
   "schema": 1,
@@ -238,7 +249,7 @@
         "com.yanjiyu.terminalspike.BufferedInputPagerTest#typingModeImagePastePreservesDraftAndUsesLatestReceiver",
         "com.yanjiyu.terminalspike.ConnectionDialogNavigationTest#cancellingAddHostKeepsConnectionsVisible",
         "com.yanjiyu.terminalspike.DeveloperSettingsNavigationTest#rendererLabLivesUnderDebugDeveloperSettingsAndBackReturnsThere",
-        "com.yanjiyu.terminalspike.ExtraKeysBarShortcutTest#aiAgentTapDoubleTapAndLongPressStayDistinct",
+        "com.yanjiyu.terminalspike.ExtraKeysBarShortcutTest#aiAgentTapAndLongPressStayDistinct",
         "com.yanjiyu.terminalspike.ExtraKeysBarShortcutTest#compactDeckShowsDirectControlChordsWithFullAccessibilityAtLargeFontScale",
         "com.yanjiyu.terminalspike.ExtraKeysBarShortcutTest#customDeckKeepsAdditionalKeysAndCustomizeActionOnASecondPage",
         "com.yanjiyu.terminalspike.ExtraKeysBarShortcutTest#expandedKeyboardReplacesControlWAndDispatchesTabAndF2WithoutClosing",
@@ -598,6 +609,8 @@
         "com.yanjiyu.terminalspike.localarch.control.LocalAgentControlInstrumentedTest#savedEditsPreserveOtherFieldsAndRejectStaleOrUnsafeMutations",
         "com.yanjiyu.terminalspike.localarch.control.LocalAgentControlInstrumentedTest#toolInstallationDoesNotFollowGuestDirectorySymlinks",
         "com.yanjiyu.terminalspike.localarch.control.LocalAgentControlInstrumentedTest#unixSocketRequiresGrantAndRecoversAfterMalformedFrames",
+        "com.yanjiyu.terminalspike.localarch.control.PhoneFilesDeviceTest#allFilesGrantControlsDirectGuestAccess",
+        "com.yanjiyu.terminalspike.localarch.control.PhoneFilesDeviceTest#selectedFolderAllowsReadingAndDeletingOnlyCurrentFiles",
         "com.yanjiyu.terminalspike.settings.CustomTerminalFontStoreTest#backupFontBytesAreCheckedBeforeAnyFileContentsAreRead",
         "com.yanjiyu.terminalspike.settings.CustomTerminalFontStoreTest#backupFontCountIsCheckedBeforeAnyFileContentsAreRead",
         "com.yanjiyu.terminalspike.settings.CustomTerminalFontStoreTest#fixedGridValidationAcceptsMonospaceAndRejectsProportionalTypefaces",

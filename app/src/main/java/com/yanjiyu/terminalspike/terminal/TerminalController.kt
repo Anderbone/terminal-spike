@@ -231,15 +231,17 @@ class TerminalController(
         return trySendUserInput(menu + close.toByteArray(Charsets.US_ASCII), applyDirectSendPolicy = true)
     }
 
-    internal fun herdrMobileNavigationTarget(open: Boolean): Pair<Int, Int>? {
+    internal fun herdrNavigationSwipeTarget(open: Boolean, startColumn: Int): Pair<Int, Int>? {
         val screen = terminalScreen ?: return null
         if (!herdrSessionActive || !terminalModes.mouseTracking || !viewport.autoFollow) return null
-        return if (open) HerdrNavigationChrome.switcherOpen(screen, terminalColumns, terminalRows)
-        else HerdrNavigationChrome.switcherClose(screen, terminalColumns, terminalRows)
+        val layout = herdrSidebarLayout.value?.forTerminalGrid(terminalColumns, terminalRows)
+        return HerdrNavigationChrome.swipeTarget(
+            screen, terminalColumns, terminalRows, startColumn, open, layout?.sidebarColumns,
+        )
     }
 
-    internal fun swipeHerdrMobileNavigation(open: Boolean): Boolean {
-        val target = herdrMobileNavigationTarget(open) ?: return false
+    internal fun swipeHerdrNavigation(open: Boolean, startColumn: Int): Boolean {
+        val target = herdrNavigationSwipeTarget(open, startColumn) ?: return false
         if (!sendMouseClick(target.first, target.second)) return false
         // Navigation chrome stays live while the pane reader is pinned. Leave that
         // reader only after an accepted navigation click, before the next history poll.

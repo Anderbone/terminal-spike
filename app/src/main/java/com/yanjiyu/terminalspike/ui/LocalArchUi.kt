@@ -1,5 +1,9 @@
 package com.yanjiyu.terminalspike.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import com.yanjiyu.terminalspike.ui.settings.SectionLabel
+import com.yanjiyu.terminalspike.ui.settings.SectionDivider
 import android.text.format.Formatter
 import android.os.SystemClock
 import androidx.compose.runtime.rememberUpdatedState
@@ -66,6 +70,18 @@ internal fun LocalArchInstallDialog(state: ArchEnvironmentState, onInstall: () -
 }
 
 @Composable
+internal fun ArchAction(onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier,
+    content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+    ) {
+        Row(modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { content() }
+    }
+}
+
+@Composable
 internal fun LocalArchSettings() {
     val context = LocalContext.current
     val repository = remember(context) { (context.applicationContext as TerminalSpikeApplication).container.localSessionRepository }
@@ -78,22 +94,26 @@ internal fun LocalArchSettings() {
     var destructive by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmation by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(repository) { repository.environment.refresh() }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.local_arch_title), style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionLabel(R.string.local_arch_title)
+        LocalArchStatus(state, compact = true)
         Row(
             Modifier.fillMaxWidth().testTag("local-arch-show-connection").toggleable(
                 value = connectionVisible, role = Role.Switch,
                 onValueChange = { setLocalArchConnectionVisible(context, it) },
             ),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(stringResource(R.string.local_arch_show_connection), modifier = Modifier.weight(1f))
             Switch(checked = connectionVisible, onCheckedChange = null)
         }
-        LocalArchStatus(state)
         runtime.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LocalArchAccounts()
+
         if (state.installed) {
+            SectionDivider()
+            SectionLabel(R.string.arch_access_section)
+            PhoneFolderSettings()
             Row(
                 Modifier.fillMaxWidth().testTag("local-agent-access").toggleable(
                     value = agentAccess, role = Role.Switch, onValueChange = agentControl::setEnabled,
@@ -106,25 +126,30 @@ internal fun LocalArchSettings() {
                     onCheckedChange = null,
                 )
             }
-            Text(stringResource(R.string.local_agent_access_detail))
+            Text(stringResource(R.string.local_agent_access_detail), style = MaterialTheme.typography.bodySmall)
+            SectionDivider()
+            SectionLabel(R.string.arch_accounts_section)
+            LocalArchAccounts()
         }
+        SectionDivider()
+        SectionLabel(R.string.arch_environment_section)
         if (!state.installed && state.supported) {
-            Button(onClick = { repository.installOrReset() }, enabled = state.checked && !state.busy && !runtime.installationActive && !runtime.loginActive) {
+            ArchAction(onClick = { repository.installOrReset() }, enabled = state.checked && !state.busy && !runtime.installationActive && !runtime.loginActive) {
                 Text(stringResource(R.string.local_arch_install))
             }
         }
         if (state.installed) {
-            Button(onClick = { repository.installOrReset() }, enabled = !state.busy && !runtime.installationActive && !runtime.loginActive) {
+            ArchAction(onClick = { repository.installOrReset() }, enabled = !state.busy && !runtime.installationActive && !runtime.loginActive) {
                 Text(stringResource(R.string.local_arch_install_tools))
             }
         }
-        OutlinedButton(onClick = { scope.launch { repository.environment.refresh() } }, enabled = !state.busy) {
+        ArchAction(onClick = { scope.launch { repository.environment.refresh() } }, enabled = !state.busy) {
             Text(stringResource(R.string.local_arch_refresh))
         }
-        OutlinedButton(onClick = { confirmation = ""; destructive = "reset" }, enabled = state.checked && !state.busy && !runtime.installationActive && !runtime.loginActive) {
+        ArchAction(onClick = { confirmation = ""; destructive = "reset" }, enabled = state.checked && !state.busy && !runtime.installationActive && !runtime.loginActive) {
             Text(stringResource(R.string.local_arch_reset))
         }
-        if (state.installed) OutlinedButton(onClick = { confirmation = ""; destructive = "reinstall" },
+        if (state.installed) ArchAction(onClick = { confirmation = ""; destructive = "reinstall" },
             enabled = !state.busy && !runtime.installationActive && !runtime.loginActive && state.supported) {
             Text(stringResource(R.string.local_arch_reinstall))
         }
@@ -149,23 +174,24 @@ internal fun LocalArchSettings() {
 }
 
 @Composable
-private fun LocalArchStatus(state: ArchEnvironmentState) {
-    val context = LocalContext.current
-    Text(stringResource(R.string.local_arch_intro))
-    Text(stringResource(R.string.local_arch_tools_detail))
+private fun LocalArchStatus(state: ArchEnvironmentState, compact: Boolean = false) {
+    var details by rememberSaveable { mutableStateOf(false) }
     Text(stringResource(when {
         !state.supported -> R.string.local_arch_unsupported
         !state.checked && !state.busy -> R.string.local_arch_checking
         state.installed -> R.string.local_arch_installed
         else -> R.string.local_arch_not_installed
     }))
-    state.version?.let { Text(stringResource(R.string.local_arch_version, it)) }
-    state.storageBytes?.let { Text(stringResource(R.string.local_arch_storage, Formatter.formatFileSize(context, it))) }
+    if (compact && state.installed) TextButton(onClick = { details = true }) { Text(stringResource(R.string.local_arch_details)) }
+    if (details) {
+        AppDialog(
+            onDismissRequest = { details = false },
+            title = { Text(stringResource(R.string.local_arch_details)) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { ArchMetadata(state) } },
+            confirmButton = { TextButton(onClick = { details = false }) { Text(stringResource(R.string.close)) } },
+        )
+    } else if (!compact) ArchMetadata(state)
     if (!state.installed) Text(stringResource(R.string.local_arch_download_detail))
-    state.toolsVersions?.let { versions ->
-        Text(stringResource(R.string.local_arch_installed_versions), style = MaterialTheme.typography.titleSmall)
-        SelectionContainer { Text(versions, style = MaterialTheme.typography.bodySmall) }
-    }
     if (state.busy) {
         Text(stringResource(when (state.phase) {
             ArchInstallPhase.DOWNLOADING -> R.string.local_arch_downloading
@@ -178,6 +204,17 @@ private fun LocalArchStatus(state: ArchEnvironmentState) {
         LocalArchProgressIndicator(state)
     }
     state.error?.let { SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error) } }
+}
+
+@Composable
+private fun ArchMetadata(state: ArchEnvironmentState) {
+    val context = LocalContext.current
+    state.version?.let { Text(stringResource(R.string.local_arch_version, it)) }
+    state.storageBytes?.let { Text(stringResource(R.string.local_arch_storage, Formatter.formatFileSize(context, it))) }
+    state.toolsVersions?.let { versions ->
+        Text(stringResource(R.string.local_arch_installed_versions), style = MaterialTheme.typography.titleSmall)
+        SelectionContainer { Text(versions, style = MaterialTheme.typography.bodySmall) }
+    }
 }
 
 @Composable

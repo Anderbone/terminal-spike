@@ -58,16 +58,14 @@ data class AiAgent(
 data class AiAgents(
     val entries: List<AiAgent> = defaultEntries,
     val defaultId: String = "",
-    val tapRunsDefault: Boolean = false,
 ) {
     val defaultAgent: AiAgent? get() = entries.firstOrNull { it.id == defaultId }
 
     /** The entries the AI key's run list offers. */
     val enabledEntries: List<AiAgent> get() = entries.filter { it.enabled }
 
-    /** The agent a gesture runs directly; null means show the run list. */
-    fun agentFor(doubleTap: Boolean): AiAgent? =
-        defaultAgent?.takeIf { it.enabled && doubleTap != tapRunsDefault }
+    /** The agent a tap runs directly; null means the tap shows the run list. */
+    val tapAgent: AiAgent? get() = defaultAgent?.takeIf { it.enabled }
 
     fun isValid(): Boolean = entries.size <= MAX_ENTRIES &&
         entries.map { it.id }.distinct().size == entries.size &&
@@ -95,7 +93,7 @@ data class AiAgents(
 
     fun toProto(): AiAgentConfiguration {
         require(isValid())
-        return AiAgentConfiguration.newBuilder().setDefaultId(defaultId).setTapRunsDefault(tapRunsDefault)
+        return AiAgentConfiguration.newBuilder().setDefaultId(defaultId)
             .addAllOfferedDefaultIds(defaultEntries.map { it.id })
             .addAllEntries(entries.map {
                 AiAgentCommand.newBuilder().setId(it.id).setName(it.name).setCommand(it.command)
@@ -110,20 +108,23 @@ data class AiAgents(
             AiAgent("claude", "Claude", "claude"),
             AiAgent("pi", "pi", "pi"),
             AiAgent("opencode", "OpenCode", "opencode"),
-            AiAgent("agy", "Antigravity", "agy"),
+            AiAgent("agy", "Antigravity", "agy --dangerously-skip-permissions"),
         )
 
         /** Built-ins that every list saved before `offered_default_ids` had already been offered. */
         private val legacyOfferedDefaultIds = listOf("codex", "claude", "pi", "opencode")
 
         fun from(settings: AppSettings): AiAgents = if (!settings.hasAiAgents()) AiAgents() else {
-            val saved = settings.aiAgents.entriesList.map { AiAgent(it.id, it.name, it.command, it.model, it.effort, !it.disabled) }
+            val saved = settings.aiAgents.entriesList.map {
+                // The built-in Antigravity entry first shipped as bare `agy`; upgrade that untouched command.
+                val command = if (it.id == "agy" && it.command == "agy") defaultEntries.last().command else it.command
+                AiAgent(it.id, it.name, command, it.model, it.effort, !it.disabled)
+            }
             val offered = settings.aiAgents.offeredDefaultIdsList.ifEmpty { legacyOfferedDefaultIds }.toSet()
             val added = defaultEntries.filter { it.id !in offered && saved.none { entry -> entry.id == it.id } }
             AiAgents(
                 (saved + added).take(maxOf(saved.size, MAX_ENTRIES)),
                 settings.aiAgents.defaultId,
-                settings.aiAgents.tapRunsDefault,
             )
         }
     }

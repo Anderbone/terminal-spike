@@ -74,7 +74,6 @@ class AiAgentDialogsTest {
         val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "ai-agent-launcher.png")
             .outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        composeRule.onNodeWithTag("ai_agent_gesture_tap_default").performScrollTo().performClick()
         composeRule.onNodeWithTag("ai_agent_picker_save").performClick()
         composeRule.onNodeWithText("Could not save. Try again.")
             .performScrollTo().assertIsDisplayed()
@@ -86,7 +85,6 @@ class AiAgentDialogsTest {
             assertEquals("high", saved?.defaultAgent?.effort)
             assertEquals("haiku", saved?.entries?.first { it.id == "claude" }?.model)
             assertEquals("low", saved?.entries?.first { it.id == "claude" }?.effort)
-            assertTrue(saved?.tapRunsDefault == true)
             show.value = true
         }
         composeRule.onNodeWithText("Launch").assertDoesNotExist()

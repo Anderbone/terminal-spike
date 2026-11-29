@@ -913,8 +913,8 @@ fun TerminalSpikeScreen(
         tmuxSwitcherCatalog = null
     }
 
-    fun activateAiAgentKey(doubleTap: Boolean) {
-        val agent = state.aiAgents.agentFor(doubleTap)
+    fun activateAiAgentKey() {
+        val agent = state.aiAgents.tapAgent
         if (agent == null) {
             aiAgentRunListTargetId = state.activeSessionId
         } else {
@@ -1776,7 +1776,7 @@ fun TerminalSpikeScreen(
                                                 TerminalLocalAccessoryAction.SNIPPETS ->
                                                     showTools(ToolSection.SNIPPETS, state.activeSessionId)
                                                 TerminalLocalAccessoryAction.AI_AGENTS ->
-                                                    activateAiAgentKey(doubleTap = false)
+                                                    activateAiAgentKey()
                                                 TerminalLocalAccessoryAction.TMUX_SESSIONS ->
                                                     openTmuxSessionSwitcher(state.activeSessionId)
                                                 TerminalLocalAccessoryAction.EXPANDED_KEYBOARD -> Unit // Owned by the accessory bar.
@@ -1791,8 +1791,6 @@ fun TerminalSpikeScreen(
                                         }
                                     },
                                     onEditAiAgents = { aiAgentPickerTargetId = state.activeSessionId },
-                                    onDoubleTapAiAgents = { activateAiAgentKey(doubleTap = true) },
-                                    aiAgentsTapRunsDefault = state.aiAgents.tapRunsDefault,
                                     onCustomize = { showTools(ToolSection.KEYS) },
                                     onSelectFiles = {
                                         imagePickerTargetSessionId = state.activeSessionId

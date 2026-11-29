@@ -243,31 +243,6 @@ internal fun AiAgentPickerDialog(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     }
                 } }
-                Text(
-                    stringResource(R.string.ai_agents_gestures), Modifier.padding(top = 12.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                listOf(false to R.string.ai_agents_tap_shows_list, true to R.string.ai_agents_tap_runs_default)
-                    .forEach { (tapRunsDefault, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                .selectable(
-                                    selected = draft.tapRunsDefault == tapRunsDefault,
-                                    enabled = !saving, role = Role.RadioButton,
-                                ) { draft = draft.copy(tapRunsDefault = tapRunsDefault); failed = false }
-                                .testTag("ai_agent_gesture_${if (tapRunsDefault) "tap_default" else "tap_list"}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = draft.tapRunsDefault == tapRunsDefault, onClick = null, enabled = !saving)
-                            Text(stringResource(label), Modifier.padding(start = 12.dp),
-                                style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                if (draft.defaultAgent == null) Text(
-                    stringResource(R.string.ai_agents_gestures_no_default),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (failed) Text(stringResource(R.string.ai_agents_save_failed), color = MaterialTheme.colorScheme.error)
             }
         },
@@ -337,14 +312,13 @@ private fun AiLaunchOption(
 
 private val agentsSaver = listSaver<AiAgents, String>(
     save = {
-        listOf(it.defaultId, it.tapRunsDefault.toString()) +
+        listOf(it.defaultId) +
             it.entries.flatMap { entry -> listOf(entry.id, entry.name, entry.command, entry.model, entry.effort, entry.enabled.toString()) }
     },
     restore = { values ->
         AiAgents(
-            values.drop(2).chunked(6).map { AiAgent(it[0], it[1], it[2], it[3], it[4], it[5].toBooleanStrict()) },
+            values.drop(1).chunked(6).map { AiAgent(it[0], it[1], it[2], it[3], it[4], it[5].toBooleanStrict()) },
             values[0],
-            values[1].toBooleanStrict(),
         )
     },
 )

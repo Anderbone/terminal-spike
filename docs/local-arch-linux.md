@@ -81,8 +81,18 @@ large package changes.
 Close all local shells before reset or reinstall. Both require typing **DELETE
 ARCH**. Reset removes the entire guest, including projects, installed packages,
 keys and configuration. Reinstall replaces it with the pinned image. Uninstalling
-Terminal Spike or clearing Android app data also deletes the guest. No shared
-storage permission or automatic backup/sync is added.
+Terminal Spike or clearing Android app data also deletes the guest. On Android 11 and later, **Allow all files access** opens Android’s special access
+settings. Once enabled, new local shells expose primary shared storage at
+`/sdcard` and mounted volumes under `/storage`. Guest commands can modify and
+delete files directly with the app’s Android permissions. Use the same settings
+button to revoke access. For individual folder grants, choose **Share a phone folder** on this settings page.
+Select a local folder in the Android picker and open a new Local Arch tab.
+Run `spikectl files folders` to see the granted folder IDs and
+`spikectl files largest --folder 'primary:Movies'` to rank files under a granted
+folder. Use the ID returned on your phone. Commands can read the selected
+files and permanently delete individual files. **Stop sharing** revokes access.
+The folder grants persist across app restarts and work independently of the
+agent settings switch. App lock must be off to use file commands.
 
 ## Limits
 
@@ -90,8 +100,7 @@ PRoot emulates guest root privileges; it does not give Android root access or a
 separate Linux kernel. Linux services that require systemd as PID 1, kernel
 modules, containers, mounts or privileged networking are outside this MVP.
 Package hooks for booted system services may skip their actions. PRoot is not a
-security boundary for untrusted guest programs. Keep work in private guest storage;
-Android shared-storage integration is not included.
+security boundary for untrusted guest programs. Phone folder grants apply to programs running inside the local guest.
 
 ### Android process start times
 

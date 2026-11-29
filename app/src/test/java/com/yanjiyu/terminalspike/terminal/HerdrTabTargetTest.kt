@@ -4,11 +4,43 @@ import com.yanjiyu.terminalspike.terminal.model.TerminalBuffer
 import com.yanjiyu.terminalspike.terminal.model.TerminalLine
 import com.yanjiyu.terminalspike.terminal.model.TerminalRun
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HerdrTabTargetTest {
+    @Test fun desktopSwipeTargetsUseLiveSidebarCellsAndTouchOrigins() {
+        val columns = 88
+        val rows = 8
+        val engine = com.yanjiyu.terminalspike.terminal.engine.VtTerminalEngine(columns, rows)
+        val expanded = engine.accept(
+            ("界" + " ".repeat(31) + "\u001B[1m«\u001B[0m  tab \u001B[1m + \u001B[0m")
+                .toByteArray(),
+        ).screen
+        assertEquals(33 to 0, HerdrNavigationChrome.desktopSidebarCollapse(expanded, columns, rows, 34))
+        assertNull(HerdrNavigationChrome.desktopSidebarCollapse(expanded, columns, rows, 33))
+        assertNull(HerdrNavigationChrome.desktopSidebarExpand(expanded, columns, rows))
+        assertEquals(33 to 0, HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 33, false, 4))
+        assertNull(HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 34, false, 34))
+        assertNull(HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 12, true, 34))
+
+        val collapsed = engine.accept(buildString {
+            append("\u001B[2J")
+            for (row in 1 until rows) append("\u001B[${row};4H│")
+            append("\u001B[${rows};1H \u001B[1m»\u001B[0m │界")
+        }.toByteArray()).screen
+        assertEquals(1 to 7, HerdrNavigationChrome.desktopSidebarExpand(collapsed, columns, rows))
+        assertEquals(1 to 7, HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 43, true, 34))
+        assertNull(HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 44, true, 4))
+        assertNull(HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 0, false, 4))
+
+        val missing = collapsed.toMutableList().apply { this[rows - 1] = TerminalLine.plain("   │ »") }
+        assertNull(HerdrNavigationChrome.desktopSidebarExpand(missing, columns, rows))
+        val paneText = collapsed.toMutableList().apply { this[0] = TerminalLine.plain("terminal output") }
+        assertNull(HerdrNavigationChrome.desktopSidebarExpand(paneText, columns, rows))
+    }
+
     @Test fun mobileSwipeTargetsOnlyVisibleNavigationAtEveryCorner() {
         for (bottom in listOf(false, true)) for (left in listOf(false, true)) {
             val top = if (bottom) 8 else 0
@@ -20,6 +52,8 @@ class HerdrTabTargetTest {
             val screen = engine.accept(live.toByteArray()).screen
             org.junit.Assert.assertEquals((if (left) 1 else 31) to (top + 1),
                 HerdrNavigationChrome.switcherOpen(screen, 40, 10))
+            assertEquals(HerdrNavigationChrome.switcherOpen(screen, 40, 10),
+                HerdrNavigationChrome.swipeTarget(screen, 40, 10, 40, true, null))
             org.junit.Assert.assertNull(HerdrNavigationChrome.switcherClose(screen, 40, 10))
             val overlay = buildString {
                 append("\u001B[2J\u001B[${top + 1};1H")

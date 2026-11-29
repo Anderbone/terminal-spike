@@ -73,7 +73,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
@@ -244,8 +243,6 @@ fun TerminalAccessoryBar(
     snippetsAboveKeyboard: Boolean = false,
     onSelectFiles: (() -> Unit)? = null,
     onEditAiAgents: (() -> Unit)? = null,
-    onDoubleTapAiAgents: (() -> Unit)? = null,
-    aiAgentsTapRunsDefault: Boolean = false,
     modifier: Modifier = Modifier,
     buttonColors: Map<String, String> = emptyMap(),
     onReplaceActions: ((List<TerminalAccessoryAction>, List<KeyboardAction>) -> Unit)? = null,
@@ -394,8 +391,6 @@ fun TerminalAccessoryBar(
                             leadingAction = displayedActions.firstOrNull() ?: TerminalExtraKey.ESC.toAccessoryAction(),
                             onTyping = { manualInputMode = true }, onSelectFiles = onSelectFiles,
                             onEditAiAgents = onEditAiAgents,
-                onDoubleTapAiAgents = onDoubleTapAiAgents,
-                aiAgentsTapRunsDefault = aiAgentsTapRunsDefault,
                             snippetsExpanded = pinSnippets && pinnedSnippetsExpanded, onToggleSnippets = onToggleSnippets,
                         )
                     }
@@ -516,8 +511,6 @@ private fun ShortcutDeckPage(
     leadingAction: TerminalAccessoryAction = TerminalExtraKey.ESC.toAccessoryAction(),
     onSelectFiles: (() -> Unit)?,
     onEditAiAgents: (() -> Unit)? = null,
-    onDoubleTapAiAgents: (() -> Unit)? = null,
-    aiAgentsTapRunsDefault: Boolean = false,
     snippetsExpanded: Boolean,
     onToggleSnippets: (() -> Unit)?,
     keyModifier: (TerminalAccessoryAction) -> Modifier = { Modifier },
@@ -541,8 +534,6 @@ private fun ShortcutDeckPage(
                 onToggleSnippets = onToggleSnippets,
                 onSelectFiles = onSelectFiles,
                 onEditAiAgents = onEditAiAgents,
-                onDoubleTapAiAgents = onDoubleTapAiAgents,
-                aiAgentsTapRunsDefault = aiAgentsTapRunsDefault,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 keyModifier = keyModifier,
             )
@@ -565,8 +556,6 @@ private fun ShortcutDeckPage(
                 onCustomize = onCustomize,
                 onSelectFiles = onSelectFiles,
                 onEditAiAgents = onEditAiAgents,
-                onDoubleTapAiAgents = onDoubleTapAiAgents,
-                aiAgentsTapRunsDefault = aiAgentsTapRunsDefault,
                 snippetsExpanded = snippetsExpanded,
                 keyModifier = keyModifier,
                 onToggleSnippets = onToggleSnippets,
@@ -1120,8 +1109,6 @@ private fun ExtraKeyPage(
     onToggleSnippets: (() -> Unit)?,
     onSelectFiles: (() -> Unit)?,
     onEditAiAgents: (() -> Unit)? = null,
-    onDoubleTapAiAgents: (() -> Unit)? = null,
-    aiAgentsTapRunsDefault: Boolean = false,
     keyModifier: (TerminalAccessoryAction) -> Modifier = { Modifier },
 ) {
     val rows = cells.chunked(columnCount)
@@ -1143,8 +1130,6 @@ private fun ExtraKeyPage(
                 onCustomize = onCustomize,
                 onSelectFiles = onSelectFiles,
                 onEditAiAgents = onEditAiAgents,
-                onDoubleTapAiAgents = onDoubleTapAiAgents,
-                aiAgentsTapRunsDefault = aiAgentsTapRunsDefault,
                 snippetsExpanded = snippetsExpanded,
                 onToggleSnippets = onToggleSnippets,
                 modifier = Modifier.weight(1f),
@@ -1167,8 +1152,6 @@ private fun ExtraKeyRow(
     onToggleSnippets: (() -> Unit)?,
     onSelectFiles: (() -> Unit)?,
     onEditAiAgents: (() -> Unit)? = null,
-    onDoubleTapAiAgents: (() -> Unit)? = null,
-    aiAgentsTapRunsDefault: Boolean = false,
     modifier: Modifier = Modifier,
     keyModifier: (TerminalAccessoryAction) -> Modifier = { Modifier },
 ) {
@@ -1248,12 +1231,6 @@ private fun ExtraKeyRow(
                         TerminalLocalAccessoryAction.SELECT_IMAGES -> stringResource(R.string.terminal_select_files)
                         else -> customizeDescription
                     },
-                    onDoubleClick = onDoubleTapAiAgents.takeIf {
-                        (cell as? TerminalAccessoryAction.Local)?.action == TerminalLocalAccessoryAction.AI_AGENTS
-                    },
-                    onDoubleClickLabel = stringResource(
-                        if (aiAgentsTapRunsDefault) R.string.ai_agents_double_tap_list else R.string.ai_agents_double_tap,
-                    ),
                 )
             }
         }
@@ -1278,8 +1255,6 @@ internal fun ExtraKeyButton(
     onPressFeedback: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
-    onDoubleClick: (() -> Unit)? = null,
-    onDoubleClickLabel: String? = null,
 ) {
     val baseFontSizeSp = terminalShortcutLabelFontSizeSp(label.length)
     val modifierStateDescription = modifierState?.let { state ->
@@ -1316,8 +1291,6 @@ internal fun ExtraKeyButton(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 onLongClickLabel = onLongClickLabel,
-                onDoubleClick = onDoubleClick,
-                onDoubleClickLabel = onDoubleClickLabel,
             )
             .semantics {
                 contentDescription = description
@@ -1375,15 +1348,12 @@ private fun Modifier.accessoryKeyInput(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     onLongClickLabel: String?,
-    onDoubleClick: (() -> Unit)? = null,
-    onDoubleClickLabel: String? = null,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
     val currentOnPressFeedback by rememberUpdatedState(onPressFeedback)
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
-    val currentOnDoubleClick by rememberUpdatedState(onDoubleClick)
     return this
         .indication(interactionSource, indication)
         .semantics {
@@ -1403,16 +1373,8 @@ private fun Modifier.accessoryKeyInput(
                 currentOnClick()
                 true
             }
-            if (onDoubleClick != null && onDoubleClickLabel != null) {
-                customActions = listOf(CustomAccessibilityAction(onDoubleClickLabel) {
-                    if (!enabled) return@CustomAccessibilityAction false
-                    currentOnPressFeedback()
-                    currentOnDoubleClick?.invoke()
-                    true
-                })
-            }
         }
-        .pointerInput(enabled, repeatEnabled, onLongClick != null, onDoubleClick != null) {
+        .pointerInput(enabled, repeatEnabled, onLongClick != null) {
             if (!enabled) return@pointerInput
             kotlinx.coroutines.coroutineScope {
                 val repeatScope = this
@@ -1446,27 +1408,7 @@ private fun Modifier.accessoryKeyInput(
                         if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press),
                     )
                     if (!released || repeated) return@awaitEachGesture
-                    val doubleClick = currentOnDoubleClick
-                    if (doubleClick == null) {
-                        currentOnClick()
-                        return@awaitEachGesture
-                    }
-                    // A double-tap key defers its single tap until the second-tap window closes.
-                    val secondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
-                        awaitFirstDown(requireUnconsumed = false)
-                    }
-                    if (secondDown == null) {
-                        currentOnClick()
-                        return@awaitEachGesture
-                    }
-                    val secondPress = PressInteraction.Press(secondDown.position)
-                    interactionSource.tryEmit(secondPress)
-                    currentOnPressFeedback()
-                    val secondReleased = waitForUpOrCancellation() != null
-                    interactionSource.tryEmit(
-                        if (secondReleased) PressInteraction.Release(secondPress) else PressInteraction.Cancel(secondPress),
-                    )
-                    if (secondReleased) doubleClick()
+                    currentOnClick()
                 }
             }
         }

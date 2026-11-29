@@ -56,7 +56,9 @@ class HerdrMobileSwitcherScrollTest {
                 val deadline = SystemClock.uptimeMillis() + 5000
                 var ready = false
                 while (!ready && SystemClock.uptimeMillis() < deadline) {
-                    scenario.onActivity { ready = controller.herdrMobileNavigationTarget(open = !open) != null }
+                    scenario.onActivity {
+                        ready = controller.herdrNavigationSwipeTarget(open = !open, startColumn = 0) != null
+                    }
                     if (!ready) SystemClock.sleep(20)
                 }
                 assertTrue("Visible navigation must be applied", ready)

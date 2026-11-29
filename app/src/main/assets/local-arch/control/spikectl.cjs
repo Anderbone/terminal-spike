@@ -10,6 +10,15 @@ Enable agent access in the app: Settings > Local Arch Linux.
 Authorization lasts until the app process exits. App lock blocks settings access.
 All responses are JSON. A failed request exits nonzero. No command executes snippets.
 
+  Phone folders: grant local folders under Settings > Local Arch Linux.
+  spikectl files folders
+  spikectl files largest --folder FOLDER [--limit 20]
+  spikectl files list --folder FOLDER [--id DIRECTORY_ID] [--offset NEXT_OFFSET]
+  spikectl files read --folder FOLDER --id FILE_ID --offset BYTE_OFFSET
+  spikectl files delete --folder FOLDER --id FILE_ID --bytes BYTES --modified TIMESTAMP
+  List each page and subdirectory for a full inventory. Read returns base64 chunks.
+  Delete permanently removes one listed file. Folder grants are separate from settings access.
+
   spikectl status
   spikectl capabilities
   Button colours: appearance update --json '{"revision":NUMBER,"buttonColors":{"ai_agents":"#6750A4"}}'
@@ -95,12 +104,12 @@ replace flags with --json '{...}' or --json-file PATH (camelCase property names)
 function parse(args) {
   if (!args.length || args.includes('--help') || args[0] === 'help') return null;
   let method = args.shift();
-  if (['appearance', 'terminal', 'themes', 'fonts', 'snippets', 'keyboard', 'connections', 'credentials', 'forwards'].includes(method)) {
+  if (['files', 'appearance', 'terminal', 'themes', 'fonts', 'snippets', 'keyboard', 'connections', 'credentials', 'forwards'].includes(method)) {
     if (!args.length || args[0].startsWith('--')) throw new Error('Missing subcommand.');
     method += '.' + args.shift();
   }
   let params = {};
-  const integers = new Set(['revision', 'port', 'listenPort', 'destinationPort', 'index']);
+  const integers = new Set(['limit', 'offset', 'bytes', 'modified', 'revision', 'port', 'listenPort', 'destinationPort', 'index']);
   const numbers = new Set(['fontSizeSp', 'lineHeightMultiplier', 'letterSpacingEm']);
   const booleans = new Set(['appendEnter', 'isFavorite', 'hapticFeedbackEnabled', 'keyRepeatEnabled', 'enabled',
     'inputButtonsOnRight', 'voiceInputEnabled', 'dynamicColorEnabled', 'boldRenderingEnabled', 'ligaturesEnabled', 'pinchZoomEnabled', 'cursorBlinkEnabled', 'boldUsesBrightColours']);
@@ -135,46 +144,79 @@ function parse(args) {
   return { api: 1, method, params };
 }
 
-function main(args) {
-  let request;
-  try {
-    request = parse(args);
-    if (!request) { process.stdout.write(help); return; }
-    const bytes = Buffer.from(JSON.stringify(request) + '\n');
-    if (bytes.length - 1 > 64 * 1024) throw new Error('Request exceeds 64 KiB.');
-    const config = JSON.parse(fs.readFileSync('/etc/terminal-spike/control.json', 'utf8'));
-    if (config.api !== 1 || typeof config.abstractSocket !== 'string' || !/^terminal-spike-[0-9]+-[a-f0-9-]+$/.test(config.abstractSocket)) {
-      throw new Error('Invalid local endpoint. Open a new Local Arch tab to refresh the tools.');
-    }
-    const socket = net.createConnection({ path: '\0' + config.abstractSocket });
-    let pending = Buffer.alloc(0);
-    let complete = false;
-    const fail = () => {
-      if (complete) return;
-      complete = true;
-      process.stderr.write('Cannot reach the app. Open a new Local Arch tab and check agent access in Settings.\n');
-      process.exitCode = 1;
+async function largest(params, call) {
+  const { folder, limit = 20 } = params;
+  if (typeof folder !== 'string' || !folder || !Number.isInteger(limit) || limit < 1 || limit > 1000 ||
+      Object.keys(params).some(key => !['folder', 'limit'].includes(key))) {
+    throw new Error('Expected --folder FOLDER and optionally --limit 1..1000.');
+  }
+  const directories = [folder];
+  const top = [];
+  let files = 0;
+  while (directories.length) {
+    const id = directories.pop();
+    let offset = 0;
+    do {
+      const response = await call({ api: 1, method: 'files.list', params: { folder, id, offset } });
+      if (!response.ok) return response;
+      for (const entry of response.result.entries) {
+        if (entry.type === 'vnd.android.document/directory') directories.push(entry.id);
+        else {
+          files++;
+          if (entry.bytes !== null) top.push(entry);
+        }
+      }
+      top.sort((a, b) => b.bytes - a.bytes || a.id.localeCompare(b.id));
+      top.splice(limit);
+      offset = response.result.nextOffset;
+    } while (offset !== undefined);
+  }
+  return { api: 1, ok: true, result: { folder, files, largest: top } };
+}
+
+function callSocket(address, request) {
+  const bytes = Buffer.from(JSON.stringify(request) + '\n');
+  if (bytes.length - 1 > 64 * 1024) throw new Error('Request exceeds 64 KiB.');
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ path: '\0' + address });
+    const chunks = [];
+    let size = 0;
+    function fail() {
       socket.destroy();
-    };
+      reject(new Error('Cannot reach the app. Open a new Local Arch tab.'));
+    }
     socket.setTimeout(18000, fail);
     socket.on('error', fail);
     socket.on('connect', () => socket.write(bytes));
     socket.on('data', chunk => {
-      if (complete) return;
-      if (pending.length + chunk.length > 1024 * 1024 + 1) { fail(); return; }
-      pending = Buffer.concat([pending, chunk]);
-      const newline = pending.indexOf(10);
+      size += chunk.length;
+      if (size > 1024 * 1024 + 1) return fail();
+      const newline = chunk.indexOf(10);
+      chunks.push(newline < 0 ? chunk : chunk.subarray(0, newline));
       if (newline < 0) return;
       try {
-        const response = JSON.parse(pending.subarray(0, newline).toString('utf8'));
-        if (response.api !== 1 || typeof response.ok !== 'boolean') throw new Error('Invalid response');
-        complete = true;
-        process.stdout.write(JSON.stringify(response, null, 2) + '\n');
-        process.exitCode = response.ok ? 0 : 1;
+        const response = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (response.api !== 1 || typeof response.ok !== 'boolean') return fail();
+        resolve(response);
         socket.destroy();
       } catch (_) { fail(); }
     });
-    socket.on('end', () => { if (!complete) fail(); });
+    socket.on('end', fail);
+  });
+}
+
+async function main(args) {
+  try {
+    const request = parse(args);
+    if (!request) { process.stdout.write(help); return; }
+    const config = JSON.parse(fs.readFileSync('/etc/terminal-spike/control.json', 'utf8'));
+    if (config.api !== 1 || typeof config.abstractSocket !== 'string' || !/^terminal-spike-[0-9]+-[a-f0-9-]+$/.test(config.abstractSocket)) {
+      throw new Error('Invalid local endpoint. Open a new Local Arch tab to refresh the tools.');
+    }
+    const call = value => callSocket(config.abstractSocket, value);
+    const response = request.method === 'files.largest' ? await largest(request.params, call) : await call(request);
+    process.stdout.write(JSON.stringify(response, null, 2) + '\n');
+    process.exitCode = response.ok ? 0 : 1;
   } catch (error) {
     process.stderr.write('spikectl: ' + error.message + '\nUse spikectl --help.\n');
     process.exitCode = 2;
@@ -182,4 +224,4 @@ function main(args) {
 }
 
 if (require.main === module) main(process.argv.slice(2));
-module.exports = { parse };
+module.exports = { parse, largest };

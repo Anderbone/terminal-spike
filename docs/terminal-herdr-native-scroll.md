@@ -868,7 +868,7 @@ Debug APK的 `HerdrScrollRoute` 每gesture最多记录一次route/reason、mode�
 
 Current：已证实的一条long-history rejection已修；用户实际multi-tab/return-to-live工作流仍未验收，不能称整体solved。新版normal APK259dd83ebe4c0c9e2ec342afe4ae3d0a30d727d1bebe3dd50b9258a325d4175e已在model/hardware验证的Fold完整非incremental安装，installed hash一致、MainActivity launch Status ok；secure keyguard/Bouncer挡住foreground确认。没有Fold tests。证据 `build/scroll-user-red-20261107/`。之前GREEN按其日期和scope保留，不能替代本轮用户RED。
 
-## Mobile Switch navigation swipes
+## Switch and sidebar navigation swipes
 
 On a confirmed live Herdr mobile surface, a one-finger right swipe opens the
 visible Switch control; a left swipe closes a verified mobile switcher. The
@@ -876,8 +876,12 @@ native container recognizes horizontal movement past 48dp (at least three touch
 slops) with a 2:1 horizontal bias, cancels the terminal child, and sends one
 ordinary mouse click to the visible navigation button. Remaining events are
 consumed so release cannot become a pane tap or fling. Vertical-first gestures,
-multiple pointers, text selection, unknown chrome, and desktop layouts keep
-their existing routing. A pinned native pane reader still permits navigation
+multiple pointers, text selection, and unknown chrome keep their existing
+routing. On a wide Herdr grid, a left swipe beginning inside the expanded
+sidebar clicks its top-row `«`. A right swipe beginning in the left half of
+the grid clicks the compact sidebar’s bottom-row `»`. The swipe uses the
+original terminal column, including any local clipping offset, and rechecks
+the visible button before sending the click. A pinned native pane reader still permits navigation
 through the live chrome. Only an accepted navigation click clears that reader
 and invalidates its pending history generation; a short/cancelled swipe or
 rejected click preserves it. The pane history and fling algorithms are unchanged. Herdr owns the panel rendering; this is native gesture recognition,

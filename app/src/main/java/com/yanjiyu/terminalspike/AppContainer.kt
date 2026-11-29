@@ -368,6 +368,8 @@ class AppContainer internal constructor(
         )
     }
 
+    internal val phoneFiles by lazy { com.yanjiyu.terminalspike.localarch.control.PhoneFiles(applicationContext) }
+
     /** Explicit, process-local grant. Merely constructing this does not open a socket. */
     internal val localAgentControl: com.yanjiyu.terminalspike.localarch.control.LocalAgentControl by lazy {
         com.yanjiyu.terminalspike.localarch.control.LocalAgentControl(applicationScope) { request ->

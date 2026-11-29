@@ -50,4 +50,14 @@
     <string name="local_arch_measuring_speed">Measuring download speed…</string>
     <string name="local_arch_stage_elapsed">Current step open for %1$d s</string>
     <string name="local_arch_installed_versions">Installed tool versions</string>
+    <string name="arch_folder_detail">Allow Local Arch commands to read and permanently delete files in the phone folders you select.</string>
+    <string name="arch_folder_add">Share a phone folder</string>
+    <string name="arch_folder_remove">Stop sharing %1$s</string>
+    <string name="arch_folder_error">Folder access failed. Choose a folder in local device storage.</string>
+    <string name="arch_all_files_button">Allow all files access</string>
+    <string name="arch_all_files_detail">Allow Local Arch programs to read, change and delete files throughout shared phone storage.</string>
+    <string name="arch_all_files_enabled">All files access is on. Open a new Local Arch tab and use /sdcard.</string>
+    <string name="arch_access_section">Access</string>
+    <string name="arch_accounts_section">Accounts</string>
+    <string name="arch_environment_section">Maintenance</string>
 </resources>

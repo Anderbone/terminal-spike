@@ -36,8 +36,8 @@ internal fun LocalArchAccounts() {
     val runtime by repository.runtime.collectAsStateWithLifecycle()
     val login by repository.login.collectAsStateWithLifecycle()
     var browserFailed by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.local_arch_accounts_detail))
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+
         Row(
             Modifier.fillMaxWidth().toggleable(value = chooseBrowser, role = Role.Switch, onValueChange = browser::setChooseBrowser),
             verticalAlignment = Alignment.CenterVertically,
@@ -46,7 +46,7 @@ internal fun LocalArchAccounts() {
             Switch(checked = chooseBrowser, onCheckedChange = null)
         }
         ArchLoginProvider.entries.forEach { provider ->
-            OutlinedButton(
+            ArchAction(
                 onClick = { browserFailed = false; repository.startLogin(provider) },
                 enabled = environment.starterToolsInstalled && !environment.busy && !runtime.installationActive && !login.active,
                 modifier = Modifier.testTag("local-arch-login-${provider.name.lowercase()}"),

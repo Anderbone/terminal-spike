@@ -36,6 +36,45 @@ internal object HerdrNavigationChrome {
         return null
     }
 
+    fun desktopSidebarCollapse(
+        screen: List<TerminalLine>, columns: Int, rows: Int, sidebarColumns: Int,
+    ): Pair<Int, Int>? {
+        if (screen.size != rows || rows < 2 || sidebarColumns !in 4 until columns) return null
+        val column = sidebarColumns - 1
+        return (column to 0).takeIf { hasGlyphAt(screen[0], column, '«') }
+    }
+
+    fun desktopSidebarExpand(screen: List<TerminalLine>, columns: Int, rows: Int): Pair<Int, Int>? {
+        if (screen.size != rows || rows < 2 || columns <= COMPACT_SIDEBAR_COLUMNS) return null
+        // Compact mode reserves the fourth cell for the divider. The button
+        // sits at the midpoint of the remaining three cells on the last row.
+        val column = (COMPACT_SIDEBAR_COLUMNS - 1) / 2
+        if (!hasGlyphAt(screen.last(), column, '»')) return null
+        if (screen.any { !hasGlyphAt(it, COMPACT_SIDEBAR_COLUMNS - 1, '│') }) return null
+        return column to rows - 1
+    }
+
+    private const val COMPACT_SIDEBAR_COLUMNS = 4
+
+    private fun hasGlyphAt(line: TerminalLine, column: Int, glyph: Char): Boolean {
+        val offset = TerminalLineGeometry.positionAtColumn(line, column).textOffset
+        return line.text.getOrNull(offset) == glyph &&
+            TerminalLineGeometry.columnAtOffset(line, offset) == column
+    }
+
+    fun swipeTarget(
+        screen: List<TerminalLine>, columns: Int, rows: Int, startColumn: Int,
+        open: Boolean, reportedSidebarColumns: Int?,
+    ): Pair<Int, Int>? {
+        if (screen.size != rows || rows < 2) return null
+        val expand = desktopSidebarExpand(screen, columns, rows)
+        if (expand != null) return expand.takeIf { open && startColumn in 0 until columns / 2 }
+        val sidebar = sidebarColumns(screen, columns) ?: reportedSidebarColumns
+        val collapse = sidebar?.let { desktopSidebarCollapse(screen, columns, rows, it) }
+        if (collapse != null) return collapse.takeIf { !open && startColumn in 0..it.first }
+        return if (open) switcherOpen(screen, columns, rows) else switcherClose(screen, columns, rows)
+    }
+
     /** Resolve only a visible mobile navigation button, never text inside the pane. */
     fun switcherOpen(screen: List<TerminalLine>, columns: Int, rows: Int): Pair<Int, Int>? {
         val area = outputArea(screen, columns, rows) ?: return null

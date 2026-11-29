@@ -24,6 +24,7 @@ internal data class ProotCommand(
             temporaryDirectory: File,
             guestCommand: List<String> = listOf("/bin/bash", "--login"),
             procStat: File? = null,
+            sharePhoneStorage: Boolean = false,
         ): ProotCommand {
             (listOf(nativeLibraryDirectory, rootfs, temporaryDirectory) + listOfNotNull(procStat)).forEach { path ->
                 require(path.isAbsolute && path.path.none { it == ':' || it == '\u0000' })
@@ -40,10 +41,11 @@ internal data class ProotCommand(
                 "/proc/self/fd:/dev/fd", "/proc/self/fd/0:/dev/stdin",
                 "/proc/self/fd/1:/dev/stdout", "/proc/self/fd/2:/dev/stderr",
             ) + listOfNotNull(procStat?.let { "${it.path}:/proc/stat" })
+            val storageBindings = if (sharePhoneStorage) listOf("/storage", "/sdcard:/sdcard") else emptyList()
             return ProotCommand(
                 executable = File(nativeLibraryDirectory, "libproot.so").path,
                 arguments = listOf("--kill-on-exit", "--link2symlink", "--sysvipc", "-0", "-r", rootfs.path) +
-                    bindings.flatMap { listOf("-b", it) } +
+                    (bindings + storageBindings).flatMap { listOf("-b", it) } +
                     listOf(
                         "--cwd=/root", "-k", "5.4.0", "/usr/bin/env", "-i",
                         "HOME=/root", "USER=root", "LOGNAME=root", "TERM=xterm-256color",

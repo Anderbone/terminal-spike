@@ -14,7 +14,7 @@ class AiAgentsTest {
     fun untouchedInstallHasFiveAgentsAndAlwaysShowsPicker() {
         val agents = AiAgents.from(AppSettingsSerializer.defaultValue)
         assertEquals(listOf("Codex", "Claude", "pi", "OpenCode", "Antigravity"), agents.entries.map { it.name })
-        assertEquals("agy", agents.entries.last().command)
+        assertEquals("agy --dangerously-skip-permissions", agents.entries.last().command)
         assertEquals("codex --yolo", agents.entries.first().command)
         assertNull(agents.defaultAgent)
         assertTrue(agents.isValid())
@@ -25,7 +25,6 @@ class AiAgentsTest {
         val custom = AiAgent("custom", "My agent", "my-agent --resume 'my project'")
         for (agents in listOf(
             AiAgents(listOf(custom), custom.id), AiAgents(listOf(custom)), AiAgents(emptyList()),
-            AiAgents(listOf(custom), custom.id, tapRunsDefault = true),
         )) {
             val settings = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(agents.toProto()).build()
             val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
@@ -51,13 +50,27 @@ class AiAgentsTest {
     }
 
     @Test
+    fun savedBareAntigravityCommandGainsSkipPermissionsButEditedCommandsStay() {
+        fun load(command: String) = AiAgents.from(
+            AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(
+                com.yanjiyu.terminalspike.core.data.settings.AiAgentConfiguration.newBuilder().addEntries(
+                    com.yanjiyu.terminalspike.core.data.settings.AiAgentCommand.newBuilder()
+                        .setId("agy").setName("Antigravity").setCommand(command).build(),
+                ).build(),
+            ).build(),
+        ).entries.first { it.id == "agy" }.command
+        assertEquals("agy --dangerously-skip-permissions", load("agy"))
+        assertEquals("agy --sandbox", load("agy --sandbox"))
+    }
+
+    @Test
     fun disabledAgentsStaySavedButLeaveTheRunListAndDefaultGesture() = runTest {
         val agents = AiAgents(defaultId = "claude").let { all ->
             all.copy(entries = all.entries.map { if (it.id == "claude" || it.id == "pi") it.copy(enabled = false) else it })
         }
         assertTrue(agents.isValid())
         assertEquals(listOf("codex", "opencode", "agy"), agents.enabledEntries.map { it.id })
-        assertNull(agents.agentFor(doubleTap = true))
+        assertNull(agents.tapAgent)
         val settings = AppSettingsSerializer.defaultValue.toBuilder().setAiAgents(agents.toProto()).build()
         val bytes = ByteArrayOutputStream().also { AppSettingsSerializer.writeTo(settings, it) }.toByteArray()
         assertEquals(agents, AiAgents.from(AppSettingsSerializer.readFrom(ByteArrayInputStream(bytes))))
@@ -86,19 +99,9 @@ class AiAgentsTest {
     }
 
     @Test
-    fun tapShowsListAndDoubleTapRunsDefaultUnlessSwapped() {
-        val noDefault = AiAgents()
-        assertFalse(noDefault.tapRunsDefault)
-        assertNull(noDefault.agentFor(doubleTap = false))
-        assertNull(noDefault.agentFor(doubleTap = true))
-        assertNull(noDefault.copy(tapRunsDefault = true).agentFor(doubleTap = false))
-
-        val withDefault = AiAgents(defaultId = "claude")
-        assertNull(withDefault.agentFor(doubleTap = false))
-        assertEquals("claude", withDefault.agentFor(doubleTap = true)?.id)
-        val swapped = withDefault.copy(tapRunsDefault = true)
-        assertEquals("claude", swapped.agentFor(doubleTap = false)?.id)
-        assertNull(swapped.agentFor(doubleTap = true))
+    fun tapRunsTheDefaultAndOtherwiseShowsTheList() {
+        assertNull(AiAgents().tapAgent)
+        assertEquals("claude", AiAgents(defaultId = "claude").tapAgent?.id)
     }
 
     @Test

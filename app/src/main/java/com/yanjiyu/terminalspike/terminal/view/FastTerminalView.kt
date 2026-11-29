@@ -915,16 +915,16 @@ class FastTerminalView @JvmOverloads constructor(
         terminalController?.let { updateTextPaintSize(it.fontSizeSp) }
     }
 
-    internal fun mobileNavigationSwipeDirection(): Int = when {
+    internal fun navigationSwipeDirection(startColumn: Int): Int = when {
         selection.hasSelection -> 0
-        terminalController?.herdrMobileNavigationTarget(open = true) != null -> 1
-        terminalController?.herdrMobileNavigationTarget(open = false) != null -> -1
+        terminalController?.herdrNavigationSwipeTarget(open = true, startColumn) != null -> 1
+        terminalController?.herdrNavigationSwipeTarget(open = false, startColumn) != null -> -1
         else -> 0
     }
 
-    internal fun swipeMobileNavigation(direction: Int): Boolean {
+    internal fun swipeNavigation(direction: Int, startColumn: Int): Boolean {
         val controller = terminalController ?: return false
-        if (!controller.swipeHerdrMobileNavigation(open = direction > 0)) return false
+        if (selection.hasSelection || !controller.swipeHerdrNavigation(open = direction > 0, startColumn)) return false
         herdrScroll.reset()
         postInvalidateOnAnimation()
         return true
@@ -1630,7 +1630,7 @@ class FastTerminalView @JvmOverloads constructor(
         return floor(contentY / lineHeightPx).toInt().coerceIn(0, controller.lineCount() - 1)
     }
 
-    private fun terminalColumnAt(x: Float): Int =
+    internal fun terminalColumnAt(x: Float): Int =
         floor((x - horizontalPaddingPx) / cellWidthPx).toInt().coerceAtLeast(0)
 
     private fun terminalRowCenterY(row: Int): Float {

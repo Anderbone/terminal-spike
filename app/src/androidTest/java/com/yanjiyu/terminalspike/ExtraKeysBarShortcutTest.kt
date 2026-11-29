@@ -94,9 +94,8 @@ class ExtraKeysBarShortcutTest {
     }
 
     @Test
-    fun aiAgentTapDoubleTapAndLongPressStayDistinct() {
+    fun aiAgentTapAndLongPressStayDistinct() {
         var taps = 0
-        var doubleTaps = 0
         var edits = 0
         composeRule.setContent {
             MaterialTheme {
@@ -109,7 +108,6 @@ class ExtraKeysBarShortcutTest {
                         bufferedInputDraftState = remember { BufferedInputDraftState() },
                         onAction = { if ((it as? TerminalAccessoryAction.Local)?.action == TerminalLocalAccessoryAction.AI_AGENTS) taps++ },
                         onEditAiAgents = { edits++ },
-                        onDoubleTapAiAgents = { doubleTaps++ },
                         onCustomize = {}, onSendBufferedInput = { _, _ -> true },
                         onBufferedInputModeChanged = {}, onDirectInputMode = {},
                     )
@@ -119,15 +117,14 @@ class ExtraKeysBarShortcutTest {
         val agent = composeRule.onNodeWithContentDescription("AI Agents")
         agent.performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { taps == 1 }
-        composeRule.runOnIdle { assertEquals(0, doubleTaps) }
         agent.performTouchInput { doubleClick() }
-        composeRule.waitUntil(timeoutMillis = 5_000) { doubleTaps == 1 }
-        composeRule.runOnIdle { assertEquals(1, taps); assertEquals(0, edits) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { taps == 3 }
+        composeRule.runOnIdle { assertEquals(0, edits) }
         agent.performTouchInput { down(center) }
         composeRule.waitUntil(timeoutMillis = 5_000) { edits == 1 }
         agent.performTouchInput { up() }
         composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.runOnIdle { assertEquals(1, taps); assertEquals(1, doubleTaps); assertEquals(1, edits) }
+        composeRule.runOnIdle { assertEquals(3, taps); assertEquals(1, edits) }
     }
 
     @Test

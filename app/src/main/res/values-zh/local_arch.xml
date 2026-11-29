@@ -51,4 +51,14 @@
     <string name="local_arch_measuring_speed">正在测量下载速度…</string>
     <string name="local_arch_stage_elapsed">当前步骤已持续 %1$d 秒</string>
     <string name="local_arch_installed_versions">已安装的工具版本</string>
+    <string name="arch_folder_detail">本地 Arch 命令可以读取和永久删除所选手机文件夹中的文件。</string>
+    <string name="arch_folder_add">授权手机文件夹</string>
+    <string name="arch_folder_remove">停止共享 %1$s</string>
+    <string name="arch_folder_error">文件夹授权操作失败，请选择本机存储中的文件夹。</string>
+    <string name="arch_all_files_button">管理所有文件访问权限</string>
+    <string name="arch_all_files_detail">允许本地 Arch 程序读取、修改和删除手机共享存储中的文件。</string>
+    <string name="arch_all_files_enabled">已开启所有文件访问权限。新开本地 Arch 标签页即可访问 /sdcard。</string>
+    <string name="arch_access_section">权限</string>
+    <string name="arch_accounts_section">账号</string>
+    <string name="arch_environment_section">维护</string>
 </resources>

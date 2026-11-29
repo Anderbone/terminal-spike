@@ -23,6 +23,10 @@ internal class AppControlApi(
     suspend fun handle(frame: String): JsonObject = try {
         val (method, params) = parseControlRequest(frame)
         val result = when (method) {
+            "files.folders", "files.list", "files.read", "files.delete" -> {
+                requireUnlockedSettings()
+                container.phoneFiles.handle(method, params)
+            }
             "status" -> {
                 params.requireFields()
                 buildJsonObject { put("enabled", granted()); put("authorization", "until_app_process_exits") }
@@ -248,7 +252,7 @@ internal class AppControlApi(
 
     private companion object {
         val READ_METHODS = setOf("snippets.list", "snippets.get", "keyboard.list", "keyboard.get", "connections.list", "connections.get", "credentials.list", "forwards.list") + AppearanceControl.READ_METHODS
-        val METHODS = READ_METHODS + setOf("status", "capabilities", "snippets.add", "snippets.update", "snippets.delete", "keyboard.update", "connections.add", "connections.update", "forwards.add", "forwards.remove") + AppearanceControl.WRITE_METHODS
+        val METHODS = setOf("files.folders", "files.list", "files.read", "files.delete") + READ_METHODS + setOf("status", "capabilities", "snippets.add", "snippets.update", "snippets.delete", "keyboard.update", "connections.add", "connections.update", "forwards.add", "forwards.remove") + AppearanceControl.WRITE_METHODS
     }
 }
 

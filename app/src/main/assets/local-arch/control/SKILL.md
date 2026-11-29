@@ -1,9 +1,20 @@
 ---
 name: terminal-spike-settings
-description: Configure the Terminal Spike app on this phone from natural-language requests. Use for colours, themes, fonts, text size, spacing, saved command snippets, shortcut buttons, app keyboard keys and behavior, saved SSH/Mosh connections, or their port forwarding rules. The user does not need to name this skill or its command-line tool.
+description: Find large videos, screenshots and other files in shared Android phone folders, or configure the Terminal Spike app on this phone from natural-language requests. Use for colours, themes, fonts, text size, spacing, saved command snippets, shortcut buttons, app keyboard keys and behavior, saved SSH/Mosh connections, or their port forwarding rules. The user does not need to name this skill or its command-line tool.
 ---
 
 <!-- Managed by Terminal Spike. Updated when a Local Arch shell opens. -->
+
+For phone storage requests, check for a readable /sdcard in the local shell.
+When all-files access is enabled, use ordinary Linux tools directly on /sdcard.
+List candidates before deleting files the user selects. The user can enable
+all-files access under Settings > Advanced > Local Arch Linux and open a new tab.
+For individually shared folders use `spikectl files folders` and `spikectl --help`.
+Folder grants are managed under Settings > Local Arch Linux. The settings access
+switch is independent. List all pages and subdirectories requested, rank files
+by bytes, and report the selected folder scope. Delete only specific files the
+user has selected after reviewing the list. Use the exact id, bytes and modified
+values from the listing. Deletion is permanent.
 
 Use this skill automatically when the user wants to change this phone's terminal
 app settings, in any language. Translate the request into the appropriate local

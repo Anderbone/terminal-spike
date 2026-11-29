@@ -183,7 +183,8 @@ internal class ArchEnvironment(
             runCatching { bootstrap.refreshDns(lease.installation.rootfs, networkDns()) }
             prepareShellTools(lease.installation.rootfs)
             block(ShellLease(lease, bootstrap.command(lease.installation.rootfs, temporaryDirectory,
-                guestCommand ?: ProotCommand.interactiveShell(lease.installation.rootfs))))
+                guestCommand ?: ProotCommand.interactiveShell(lease.installation.rootfs),
+                sharePhoneStorage = Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager())))
         } finally {
             lease.close()
         }

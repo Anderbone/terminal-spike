@@ -70,10 +70,11 @@ internal class ArchBootstrap(
         if (!output.contains("LOCAL_ARCH_BOOTSTRAP_OK")) throw IOException("Arch validation did not finish")
     }
 
-    fun command(rootfs: File, temporaryDirectory: File, guestCommand: List<String> = listOf("/bin/bash", "--login")): ProotCommand {
+    fun command(rootfs: File, temporaryDirectory: File, guestCommand: List<String> = listOf("/bin/bash", "--login"),
+                sharePhoneStorage: Boolean = false): ProotCommand {
         Files.createDirectories(temporaryDirectory.toPath())
         return ProotCommand.archShell(nativeLibraries, rootfs, temporaryDirectory, guestCommand,
-            procStat = procStat?.prepare(temporaryDirectory))
+            procStat = procStat?.prepare(temporaryDirectory), sharePhoneStorage = sharePhoneStorage)
     }
 
     fun runGuest(

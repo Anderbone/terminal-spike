@@ -34,6 +34,7 @@ internal class HerdrTerminalContainer(context: Context) : ViewGroup(context) {
     private var swipeStartDirection = 0
     private var swipeAccepted = false
     private var swipeReason = "idle"
+    private var downColumn = 0
     private var downX = 0f
     private var downY = 0f
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -42,12 +43,14 @@ internal class HerdrTerminalContainer(context: Context) : ViewGroup(context) {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             swipeOwned = false
             swipeTriggered = false
-            swipeDirection = terminal.mobileNavigationSwipeDirection()
+            // The child's left edge includes any locally clipped sidebar.
+            downColumn = terminal.terminalColumnAt(event.x + scrollX - terminal.left)
+            swipeDirection = terminal.navigationSwipeDirection(downColumn)
             downX = event.x
             downY = event.y
             swipeStartDirection = swipeDirection
             swipeAccepted = false
-            swipeReason = if (swipeDirection == 0) "no_mobile_target" else "candidate"
+            swipeReason = if (swipeDirection == 0) "no_navigation_target" else "candidate"
             if (BuildConfig.DEBUG) android.util.Log.d("HerdrNavigationSwipe",
                 "start t=${event.eventTime} direction=$swipeDirection x=$downX y=$downY width=$width height=$height")
         }
@@ -82,7 +85,7 @@ internal class HerdrTerminalContainer(context: Context) : ViewGroup(context) {
                 (event.x - downX) * swipeDirection > maxOf(touchSlop * 3f, 48f * resources.displayMetrics.density)
             ) {
                 swipeTriggered = true
-                swipeAccepted = terminal.swipeMobileNavigation(swipeDirection)
+                swipeAccepted = terminal.swipeNavigation(swipeDirection, downColumn)
                 swipeReason = if (swipeAccepted) "click_accepted" else "click_rejected"
             }
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {

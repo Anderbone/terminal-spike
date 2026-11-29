@@ -101,10 +101,11 @@ message AppSettings {
 
 message AiAgentConfiguration {
   repeated AiAgentCommand entries = 1;
-  // Empty means every AI key gesture shows the run list.
+  // Empty means a tap on the AI key shows the run list; otherwise a tap runs this agent.
   string default_id = 2;
-  // False: tap shows the run list and double-tap runs the default. True swaps the gestures.
-  bool tap_runs_default = 3;
+  // Formerly tap_runs_default; the AI key no longer has a double-tap gesture.
+  reserved 3;
+  reserved "tap_runs_default";
   // Built-in entry ids already offered to this list, so later built-ins are appended once and a
   // deleted built-in stays deleted. Empty means a list saved before this field existed.
   repeated string offered_default_ids = 4;

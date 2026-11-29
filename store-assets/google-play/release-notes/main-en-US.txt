@@ -1,4 +1,4 @@
-• Long-press an ordinary accessory key to replace it directly.
-• Native Herdr history now supports agy transcripts.
-• Disconnected Mosh servers expire after 24 hours to avoid orphaned sessions.
-• Improved terminal text selection and connection reliability.
+• Run your default AI agent with one tap, or manage agents from the AI key’s long-press menu.
+• Swipe to open or collapse the Herdr sidebar on wide terminal layouts.
+• Share selected phone folders with Local Arch to list, read, or delete individual files. Optional Android all-files access enables direct shared-storage paths in new shells.
+• Local Arch settings are grouped by access, accounts, and environment.
