@@ -70,6 +70,17 @@ app appearance updates require the appearance revision without a record ID.
 Forward removals also require a 1-based index. Conflicts fail without applying the
 edit. Unknown fields and incorrect JSON types fail rather than being ignored.
 `--actions` replaces a complete keyboard action list; preserve unrelated keys.
+The built-in `newline` key sends Ctrl+J from the terminal deck. In the buffered
+input bar it inserts a line break at the cursor. Use `chord:` followed by
+`ctrl`, `alt`, `shift`, or `meta`, joined with `+` and a primary key, for
+example `chord:ctrl+alt+up` or `chord:shift+enter`. Use `plus` and `comma`
+for those punctuation keys. Chord codes work in both keyboard layouts.
+`capabilities.keyboardChordPrefix` advertises support for them.
+
+```sh
+spikectl keyboard update --id UUID --revision NUMBER \
+  --actions 'escape,tab,enter,newline,chord:ctrl+alt+up'
+```
 For multiline values use `--json-file PATH` or stdin with `--json-file -` to avoid
 shell interpolation. Requests and responses contain user data; do not log them.
 

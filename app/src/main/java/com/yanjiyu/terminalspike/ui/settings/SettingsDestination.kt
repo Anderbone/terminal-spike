@@ -17,7 +17,7 @@ import com.yanjiyu.terminalspike.connection.KnownHostSummary
 import com.yanjiyu.terminalspike.core.backup.BackupDocumentContract
 import com.yanjiyu.terminalspike.core.model.BellSettings
 import com.yanjiyu.terminalspike.core.model.CursorStyle
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.LinkBehavior
 import com.yanjiyu.terminalspike.core.model.ModifierBehavior
@@ -60,7 +60,7 @@ internal data class SettingsActions(
     val onVoiceInputEnabled: (Boolean) -> Unit = {},
     val onResetTerminal: () -> Unit,
     val onKeyboardPreset: (String) -> Unit,
-    val onKeyboardActions: (List<KeyboardAction>) -> Unit,
+    val onKeyboardActions: (List<KeyboardDeckAction>) -> Unit,
     val onKeyboardLayout: (KeyboardLayout) -> Unit,
     val onModifierBehavior: (ModifierBehavior) -> Unit,
     val onKeyboardHaptics: (Boolean) -> Unit,

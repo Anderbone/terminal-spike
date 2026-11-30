@@ -6,6 +6,7 @@ import com.yanjiyu.terminalspike.core.data.migration.LegacyIds
 import com.yanjiyu.terminalspike.core.data.settings.CURRENT_KEYBOARD_DECK_REVISION
 import com.yanjiyu.terminalspike.core.data.settings.AppSettings
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
@@ -22,6 +23,7 @@ import com.yanjiyu.terminalspike.terminal.view.toAccessoryAction
 import com.yanjiyu.terminalspike.ui.UiText
 import com.yanjiyu.terminalspike.ui.quantityText
 import com.yanjiyu.terminalspike.ui.uiText
+import com.yanjiyu.terminalspike.ui.uiToken
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -657,7 +659,9 @@ private val shippedOneRowKeyboardActionOrders: List<List<KeyboardAction>> = list
 )
 
 internal val runtimeSupportedKeyboardActions: List<KeyboardAction> =
-    KeyboardAction.entries.filterNot { it == KeyboardAction.TMUX_PREFIX }
+    listOf(KeyboardAction.NEWLINE) + KeyboardAction.entries.filterNot {
+        it == KeyboardAction.TMUX_PREFIX || it == KeyboardAction.NEWLINE
+    }
 
 /**
  * Projects every persisted keyboard action into a truthful runtime type. Local actions remain
@@ -671,12 +675,18 @@ internal fun KeyboardProfile.toRuntimeAccessoryActionsOrNull(): List<TerminalAcc
     return runtime
 }
 
-internal fun toInputAccessoryAction(action: KeyboardAction): TerminalAccessoryAction? =
+internal fun toInputAccessoryAction(action: KeyboardDeckAction): TerminalAccessoryAction? =
     action.toRuntimeAccessoryActionOrNull(KeyboardProfile.DEFAULT_TMUX_PREFIX)
 
-private fun KeyboardAction.toRuntimeAccessoryActionOrNull(
+private fun KeyboardDeckAction.toRuntimeAccessoryActionOrNull(
     tmuxPrefix: String,
 ): TerminalAccessoryAction? = when (this) {
+    is KeyboardDeckAction.Chord -> TerminalAccessoryAction.Chord(
+        chord = combination, stableId = wireCode, label = uiToken(displayLabel),
+    )
+    KeyboardAction.NEWLINE -> TerminalAccessoryAction.Chord(
+        chord = "ctrl+j", stableId = wireCode, label = uiText(R.string.settings_keyboard_action_newline),
+    )
     KeyboardAction.SHIFT -> TerminalAccessoryAction.Modifier(
         modifier = TerminalAccessoryModifier.SHIFT,
         stableId = wireCode,
@@ -712,7 +722,7 @@ private fun KeyboardAction.toRuntimeAccessoryActionOrNull(
         action = TerminalLocalAccessoryAction.KEYBOARD_SETTINGS,
         stableId = wireCode,
     )
-    else -> toTerminalExtraKeyOrNull()?.toAccessoryAction(stableId = wireCode)
+    else -> (this as KeyboardAction).toTerminalExtraKeyOrNull()?.toAccessoryAction(stableId = wireCode)
 }
 
 internal fun defaultRuntimeAccessoryActions(): List<TerminalAccessoryAction> =
@@ -728,7 +738,7 @@ internal fun KeyboardProfile.toRuntimeExtraKeysOrNull(): List<TerminalExtraKey>?
         val key = if (action == KeyboardAction.TMUX_PREFIX) {
             tmuxPrefix.toTerminalExtraKeyOrNull()
         } else {
-            action.toTerminalExtraKeyOrNull()
+            (action as? KeyboardAction)?.toTerminalExtraKeyOrNull()
         } ?: return null
         if (key in keys) return null
         keys += key
@@ -744,10 +754,10 @@ internal enum class KeyboardActionMove {
 }
 
 /** Moves one stable action by one position and proves the operation preserved the exact set. */
-internal fun List<KeyboardAction>.moveStableAction(
+internal fun <T : KeyboardDeckAction> List<T>.moveStableAction(
     actionId: String,
     move: KeyboardActionMove,
-): List<KeyboardAction> {
+): List<T> {
     require(size == distinct().size) { "Keyboard actions must be unique before reordering." }
     val from = indexOfFirst { it.wireCode == actionId }
     if (from < 0) return this

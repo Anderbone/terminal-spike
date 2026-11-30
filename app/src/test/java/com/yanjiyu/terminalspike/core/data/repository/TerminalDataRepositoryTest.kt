@@ -8,6 +8,7 @@ import com.yanjiyu.terminalspike.core.model.BellSettings
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.HostProfile
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.LinkBehavior
@@ -1666,7 +1667,7 @@ class TerminalDataRepositoryTest {
             return true
         }
 
-        override suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardAction>) {
+        override suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardDeckAction>) {
             records = records.copy(
                 defaultKeyboardProfile = records.defaultKeyboardProfile.copy(orderedActions = actions),
             )

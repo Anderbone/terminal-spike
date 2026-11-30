@@ -103,6 +103,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.yanjiyu.terminalspike.R
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.TerminalInputMode
 import com.yanjiyu.terminalspike.terminal.TerminalInputContext
@@ -200,7 +201,7 @@ fun ExtraKeysBar(
                 ) {
                     onKey(TerminalExtraKey.HIDE_KEYBOARD)
                 }
-                is TerminalAccessoryAction.TmuxPrefix -> Unit
+                is TerminalAccessoryAction.TmuxPrefix, is TerminalAccessoryAction.Chord -> Unit
             }
         },
         onCustomize = onCustomize,
@@ -245,7 +246,7 @@ fun TerminalAccessoryBar(
     onEditAiAgents: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     buttonColors: Map<String, String> = emptyMap(),
-    onReplaceActions: ((List<TerminalAccessoryAction>, List<KeyboardAction>) -> Unit)? = null,
+    onReplaceActions: ((List<TerminalAccessoryAction>, List<KeyboardDeckAction>) -> Unit)? = null,
 ) {
     var replacementTarget by remember(actions, inputTargetId) { mutableStateOf<TerminalAccessoryAction?>(null) }
     replacementTarget?.let { target ->
@@ -694,6 +695,7 @@ private fun TerminalAccessoryAction.defaultDeckKeyOrNull(): TerminalExtraKey? = 
         TerminalLocalAccessoryAction.SELECT_IMAGES -> null
         else -> null
     }
+    is TerminalAccessoryAction.Chord -> null
     is TerminalAccessoryAction.TmuxPrefix ->
         if (chord.equals("C-b", ignoreCase = true)) TerminalExtraKey.CTRL_B else null
 }
@@ -861,11 +863,18 @@ private fun BufferedInputPage(
                     onLongClickLabel = stringResource(R.string.settings_input_buttons_right_summary),
                     modifier = keyModifier.testTag("buffered_input_enter"),
                 )
+                KeyboardAction.NEWLINE.wireCode -> {
+                    val label = stringResource(R.string.settings_keyboard_action_newline)
+                    ExtraKeyButton(
+                        label = label,
+                        description = label,
+                        onClick = { draftState.insertNewline(inputTargetId) },
+                        modifier = keyModifier.testTag("buffered_input_newline"),
+                    )
+                }
                 else -> {
-                    val action = KeyboardAction.entries.firstOrNull { it.wireCode == token }?.let { code ->
-                        availableActions.firstOrNull { it.stableId == code.wireCode }
-                            ?: toInputAccessoryAction(code)
-                    }
+                    val action = availableActions.firstOrNull { it.stableId == token }
+                        ?: toInputAccessoryAction(KeyboardDeckAction.fromWireCode(token))
                     if (action != null) ExtraKeyRow(
                         cells = listOf(action), columnCount = 1, modifiers = modifiers,
                         customizationEnabled = false, keyRepeatEnabled = keyRepeatEnabled, onPressFeedback = {},
@@ -1438,17 +1447,22 @@ internal fun rememberTerminalKeyboardVisible(insets: WindowInsets = WindowInsets
 }
 
 /** Materialize the visible shipped deck before editing so other keys stay in place. */
-internal fun editableAccessoryKeyboardActions(actions: List<TerminalAccessoryAction>): List<KeyboardAction> =
+internal fun editableAccessoryKeyboardActions(actions: List<TerminalAccessoryAction>): List<KeyboardDeckAction> =
+    visibleAccessoryKeyboardActions(actions).map { requireNotNull(accessoryKeyboardAction(it)) }
+
+private fun visibleAccessoryKeyboardActions(actions: List<TerminalAccessoryAction>): List<TerminalAccessoryAction> =
     displayedAccessoryActions(actions).filterNot {
         actions.matchDefaultAccessoryDeck() && it.defaultDeckKeyOrNull() == TerminalExtraKey.TAB
-    }.map { requireNotNull(accessoryKeyboardAction(it)) }
+    }
 
-private fun accessoryKeyboardAction(action: TerminalAccessoryAction): KeyboardAction? {
+private fun accessoryKeyboardAction(action: TerminalAccessoryAction): KeyboardDeckAction? {
+    if (action is TerminalAccessoryAction.Chord) return KeyboardDeckAction.fromWireCode(action.stableId)
     fun identity(value: TerminalAccessoryAction): Any = when (value) {
         is TerminalAccessoryAction.Key -> value.key
         is TerminalAccessoryAction.Modifier -> value.modifier
         is TerminalAccessoryAction.Local -> value.action
         is TerminalAccessoryAction.TmuxPrefix -> value.chord
+        is TerminalAccessoryAction.Chord -> value.stableId
     }
     return KeyboardAction.entries.firstOrNull {
         toInputAccessoryAction(it)?.let { candidate ->

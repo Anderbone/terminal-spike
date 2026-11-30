@@ -34,6 +34,7 @@ object SnippetKeyChord {
             "backspace" -> '\u007f'
             "escape", "esc" -> '\u001b'
             "space" -> ' '
+            "comma" -> ','
             "plus" -> '+'
             else -> source.substringAfterLast('+').singleOrNull()?.takeUnless { it.isWhitespace() || it.isISOControl() } ?: return null
         }

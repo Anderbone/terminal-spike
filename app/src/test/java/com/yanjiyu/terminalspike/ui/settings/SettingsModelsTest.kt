@@ -214,7 +214,7 @@ class SettingsModelsTest {
 
         val runtime = requireNotNull(profile.toRuntimeAccessoryActionsOrNull())
 
-        assertEquals(profile.orderedActions.map(KeyboardAction::wireCode), runtime.map { it.stableId })
+        assertEquals(profile.orderedActions.map { it.wireCode }, runtime.map { it.stableId })
         assertEquals(TerminalAccessoryModifier.SHIFT, (runtime[1] as TerminalAccessoryAction.Modifier).modifier)
         assertTrue(runtime[2] is TerminalAccessoryAction.TmuxPrefix)
         assertEquals(TerminalLocalAccessoryAction.PASTE, (runtime[3] as TerminalAccessoryAction.Local).action)

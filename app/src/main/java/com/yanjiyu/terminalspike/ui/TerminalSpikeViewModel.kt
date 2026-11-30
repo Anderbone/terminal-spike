@@ -45,7 +45,7 @@ import com.yanjiyu.terminalspike.core.data.settings.AppSettings
 import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.BellSettings
 import com.yanjiyu.terminalspike.core.model.HostProfile
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.ModelLimits
@@ -3633,7 +3633,7 @@ class TerminalSpikeViewModel(
         return sendBufferedInput(targetSessionId, agent.launchCommand, appendEnter = true)
     }
 
-    fun replaceAccessoryKeyboardActions(expected: List<TerminalAccessoryAction>, replacement: List<KeyboardAction>) {
+    fun replaceAccessoryKeyboardActions(expected: List<TerminalAccessoryAction>, replacement: List<KeyboardDeckAction>) {
         val state = _uiState.value
         val profileId = keyboardProfileForSession(state, state.activeSessionId)?.id ?: return
         viewModelScope.launch {

@@ -197,6 +197,11 @@
     <string name="settings_keyboard_action_insert">Ins</string>
     <string name="settings_keyboard_action_delete">Del</string>
     <string name="settings_keyboard_action_enter">Enter</string>
+    <string name="settings_keyboard_action_newline">换行 ↵</string>
+    <string name="settings_keyboard_chord_exists">此键盘已添加 %1$s。</string>
+    <string name="settings_keyboard_new_chord">新建组合键</string>
+    <string name="settings_keyboard_edit_chord">编辑组合键</string>
+    <string name="settings_keyboard_chord_key">查找按键</string>
     <string name="settings_keyboard_action_tmux">tmux</string>
     <string name="settings_keyboard_action_paste">粘贴</string>
     <string name="settings_keyboard_action_select_images">选择图片</string>

@@ -14,7 +14,7 @@ import com.yanjiyu.terminalspike.core.data.settings.CURRENT_KEYBOARD_DECK_REVISI
 import com.yanjiyu.terminalspike.core.model.BellSettings
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.LinkBehavior
@@ -446,7 +446,7 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
         }
     }
 
-    fun updateKeyboardActions(actions: List<KeyboardAction>) =
+    fun updateKeyboardActions(actions: List<KeyboardDeckAction>) =
         updateKeyboardProfile { it.copy(orderedActions = actions) }
 
     fun updateKeyboardLayout(layout: KeyboardLayout) =

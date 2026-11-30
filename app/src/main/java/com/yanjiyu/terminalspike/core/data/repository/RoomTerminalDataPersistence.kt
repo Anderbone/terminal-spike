@@ -12,7 +12,7 @@ import com.yanjiyu.terminalspike.core.data.credential.RoomCredentialAggregateSto
 import com.yanjiyu.terminalspike.core.data.credential.SavedCredentialClearPreview
 import com.yanjiyu.terminalspike.core.data.db.AppDatabase
 import com.yanjiyu.terminalspike.core.data.settings.AppSettingsRepository
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.SshAuthentication
 import com.yanjiyu.terminalspike.core.model.SshKeyIdentity
 import com.yanjiyu.terminalspike.core.security.credential.CredentialId
@@ -195,7 +195,7 @@ internal class RoomTerminalDataPersistence(
 
     override suspend fun deleteSnippet(snippetId: String): Boolean = snippets.delete(snippetId)
 
-    override suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardAction>) {
+    override suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardDeckAction>) {
         val defaultId = appSettings.settings.first().defaultKeyboardProfileId
         val existing = keyboardProfiles.get(defaultId)
             ?: error("The default keyboard profile is missing.")

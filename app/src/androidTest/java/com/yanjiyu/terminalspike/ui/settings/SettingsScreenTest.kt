@@ -59,6 +59,7 @@ import com.yanjiyu.terminalspike.core.model.BellSettings
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.LinkBehavior
 import com.yanjiyu.terminalspike.core.model.ScrollBehavior
@@ -444,8 +445,39 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun keyboardSettingsMakesChordCreationDirectAndKeepsChoicesEven() {
+        var savedActions: List<KeyboardDeckAction>? = null
+        val state = completeState()
+        setContent {
+            MaterialTheme {
+                KeyboardSettings(state, noOpActions().copy(onKeyboardActions = { savedActions = it }))
+            }
+        }
+
+        val general = composeRule.onNodeWithText("General terminal").fetchSemanticsNode().boundsInRoot
+        val vim = composeRule.onNodeWithText("Vim").fetchSemanticsNode().boundsInRoot
+        assertEquals(general.width, vim.width, 1f)
+        assertEquals(general.height, vim.height, 1f)
+
+        val newChord = composeRule.onNodeWithText("New key combination")
+        composeRule.onNodeWithTag(KeyboardSettingsTestTag)
+            .performScrollToNode(hasText("New key combination"))
+        newChord.assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Shift").performClick()
+        composeRule.onNodeWithText("Enter").performClick()
+        composeRule.onNodeWithText("Save").performClick()
+
+        composeRule.runOnIdle {
+            val before = requireNotNull(state.keyboardProfile).toRuntimeAccessoryActionsOrNull()
+            val expected = com.yanjiyu.terminalspike.ui.editableAccessoryKeyboardActions(requireNotNull(before))
+            val chord = KeyboardDeckAction.fromWireCode("chord:shift+enter")
+            assertEquals(expected + chord, savedActions)
+        }
+    }
+
+    @Test
     fun tappingAKeyboardPreviewKeyReplacesThatExactPosition() {
-        var replacement: List<KeyboardAction>? = null
+        var replacement: List<KeyboardDeckAction>? = null
         val actions = noOpActions().copy(onKeyboardActions = { replacement = it })
         setContent {
             MaterialTheme {
@@ -495,7 +527,7 @@ class SettingsScreenTest {
 
     @Test
     fun accessoryKeyEditorShowsConfiguredRowsAndDefersReplacementUntilSave() {
-        var savedActions: List<KeyboardAction>? = null
+        var savedActions: List<KeyboardDeckAction>? = null
         setContent {
             MaterialTheme {
                 Box(Modifier.requiredSize(412.dp, 900.dp)) {

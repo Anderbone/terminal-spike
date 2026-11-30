@@ -203,6 +203,11 @@
     <string name="settings_keyboard_action_insert">Ins</string>
     <string name="settings_keyboard_action_delete">Del</string>
     <string name="settings_keyboard_action_enter">Enter</string>
+    <string name="settings_keyboard_action_newline">Newline ↵</string>
+    <string name="settings_keyboard_chord_exists">%1$s is already on this keyboard.</string>
+    <string name="settings_keyboard_new_chord">New key combination</string>
+    <string name="settings_keyboard_edit_chord">Edit key combination</string>
+    <string name="settings_keyboard_chord_key">Find a key</string>
     <string name="settings_keyboard_action_tmux">tmux</string>
     <string name="settings_keyboard_action_paste">Paste</string>
     <string name="settings_keyboard_action_select_images">Select images</string>

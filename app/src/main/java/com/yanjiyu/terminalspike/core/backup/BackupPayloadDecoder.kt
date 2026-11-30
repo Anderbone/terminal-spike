@@ -6,6 +6,7 @@ import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.HostProfile
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.KnownHost
@@ -540,7 +541,7 @@ private class DecoderState(private val expectedMode: BackupMode) {
     private fun decodeKeyboard(fields: PayloadFields, id: String): KeyboardProfile = KeyboardProfile(
         id = id,
         name = fields.requiredString(10),
-        orderedActions = fields.requiredStringList(11).map(KeyboardAction::fromWireCode),
+        orderedActions = fields.requiredStringList(11).map(KeyboardDeckAction::fromWireCode),
         layout = KeyboardLayout.fromWireCode(fields.requiredString(12)),
         modifierBehavior = ModifierBehavior.fromWireCode(fields.requiredString(13)),
         hapticFeedbackEnabled = fields.requiredBoolean(14),

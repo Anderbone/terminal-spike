@@ -19,11 +19,13 @@ object InputKeyboardLayout {
     fun parse(value: String): List<String>? {
         if (value.isEmpty()) return null
         val tokens = value.split(',')
-        val allowed = KeyboardAction.entries.map { it.wireCode }.toSet() + setOf("input", "toggle")
         return tokens.takeIf {
             it.size in 2..MAX_KEYS + 1 &&
                 it.count { token -> token == "input" } == 1 &&
-                it.any { token -> token == "toggle" } && it.all(allowed::contains)
+                it.any { token -> token == "toggle" } && it.all { token ->
+                    token == "input" || token == "toggle" ||
+                        runCatching { KeyboardDeckAction.fromWireCode(token).wireCode == token }.getOrDefault(false)
+                }
         }
     }
 }

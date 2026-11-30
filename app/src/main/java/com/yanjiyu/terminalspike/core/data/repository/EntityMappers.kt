@@ -17,7 +17,7 @@ import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
 import com.yanjiyu.terminalspike.core.model.HostProfile
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.KnownHost
@@ -384,7 +384,7 @@ internal fun KeyboardProfileWithKeys.toDomainModel(): KeyboardProfile = decodeSt
     KeyboardProfile(
         id = profile.id,
         name = profile.name,
-        orderedActions = orderedKeys.map { KeyboardAction.fromWireCode(it.actionCode) },
+        orderedActions = orderedKeys.map { KeyboardDeckAction.fromWireCode(it.actionCode) },
         layout = layout,
         modifierBehavior = ModifierBehavior.fromWireCode(profile.modifierPolicyCode),
         hapticFeedbackEnabled = profile.hapticEnabled,

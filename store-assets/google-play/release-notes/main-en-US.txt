@@ -1,4 +1,4 @@
-• Run your default AI agent with one tap, or manage agents from the AI key’s long-press menu.
-• Swipe to open or collapse the Herdr sidebar on wide terminal layouts.
-• Share selected phone folders with Local Arch to list, read, or delete individual files. Optional Android all-files access enables direct shared-storage paths in new shells.
-• Local Arch settings are grouped by access, accounts, and environment.
+• Assign custom key combinations to terminal shortcut buttons and add a New line key to the buffered input bar.
+• Run your default AI agent with one tap, or manage agents by long-pressing the AI key.
+• Swipe to open or collapse the Herdr sidebar on wide layouts.
+• Share selected phone folders with Local Arch. Optional Android all-files access enables direct shared-storage paths in new local shells.

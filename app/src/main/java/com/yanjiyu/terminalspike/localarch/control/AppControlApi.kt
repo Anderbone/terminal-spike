@@ -37,6 +37,7 @@ internal class AppControlApi(
                     put("methods", JsonArray(METHODS.map(::JsonPrimitive)))
                     put("keyboardActions", JsonArray(KeyboardAction.entries.map { JsonPrimitive(it.wireCode) }))
                     put("inputKeyboardTokens", JsonArray((listOf("input", "toggle") + KeyboardAction.entries.map { it.wireCode }).map(::JsonPrimitive)))
+                    put("keyboardChordPrefix", KeyboardDeckAction.CHORD_PREFIX)
                     put("inputKeyboardMaxButtons", InputKeyboardLayout.MAX_KEYS)
                     put("inputKeyboardRequiredTokens", JsonArray(listOf("input", "toggle").map(::JsonPrimitive)))
                     put("inputKeyboardKeysPerColumn", 2)
@@ -263,7 +264,7 @@ internal fun patchControlKeyboard(current: KeyboardProfile, p: JsonObject): Keyb
         require(value is JsonArray)
         value.map { item ->
             require(item is JsonPrimitive && item.isString)
-            KeyboardAction.fromWireCode(item.content)
+            KeyboardDeckAction.fromWireCode(item.content)
         }
     } ?: current.orderedActions
     return current.copy(

@@ -5,6 +5,7 @@ import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.HostProfile
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.KnownHost
@@ -51,6 +52,20 @@ class BackupPayloadCodecTest {
         codec.read(ByteArrayInputStream(encode(older)), BackupMode.STANDARD).snapshot.use {
             assertEquals(null, it.globalSettings?.inputKeyboardLayout)
             assertEquals(null, it.globalSettings?.inputButtonsOnRight)
+        }
+    }
+
+    @Test
+    fun newlineAndCustomChordSurviveProfileAndInputBarBackup() {
+        val chord = requireNotNull(KeyboardDeckAction.chordOrNull("Ctrl+Alt+,"))
+        val profile = keyboardProfile().copy(orderedActions = listOf(KeyboardAction.ENTER, KeyboardAction.NEWLINE, chord))
+        val settings = BackupGlobalSettings(inputKeyboardLayout = "enter,toggle,newline,${chord.wireCode},input")
+        val snapshot = BackupPayloadSnapshot(
+            mode = BackupMode.STANDARD, keyboardProfiles = listOf(profile), globalSettings = settings,
+        )
+        codec.read(ByteArrayInputStream(encode(snapshot)), BackupMode.STANDARD).snapshot.use {
+            assertEquals(profile, it.keyboardProfiles.single())
+            assertEquals(settings, it.globalSettings)
         }
     }
 

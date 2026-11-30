@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yanjiyu.terminalspike.R
 import com.yanjiyu.terminalspike.core.model.InputKeyboardLayout
-import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.ui.ExtraKeyButton
 import com.yanjiyu.terminalspike.ui.resolve
 import com.yanjiyu.terminalspike.ui.InputKeyboardFrame
@@ -36,7 +36,18 @@ internal fun InputKeyboardEditor(value: String, onRight: Boolean, onDismiss: () 
     var selected by remember { mutableStateOf<Int?>(null) }
     var insertion by remember { mutableStateOf<Int?>(null) }
     var search by remember { mutableStateOf("") }
+    var editChord by remember { mutableStateOf(false) }
     var legacy by remember(value) { mutableStateOf(value.isEmpty()) }
+    fun applyKey(token: String) {
+        legacy = false
+        tokens = tokens.toMutableList().apply {
+            val at = insertion
+            if (at != null) add(at, token) else set(requireNotNull(selected), token)
+        }
+        selected = null
+        insertion = null
+    }
+
     BackHandler(onBack = onDismiss)
     Column(Modifier.fillMaxSize().testTag("input-keyboard-editor")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -78,18 +89,17 @@ internal fun InputKeyboardEditor(value: String, onRight: Boolean, onDismiss: () 
                 val canReplaceSwitch = current != "toggle" || tokens.count { it == "toggle" } > 1
                 OutlinedTextField(search, { search = it.take(40) }, singleLine = true,
                     label = { Text(stringResource(R.string.settings_add_key)) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                if (canReplaceSwitch) {
+                    val currentChord = current?.let(::keyboardChordFromInputToken)
+                    TextButton(onClick = { editChord = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(stringResource(if (currentChord == null) R.string.settings_keyboard_new_chord else R.string.settings_keyboard_edit_chord))
+                    }
+                }
                 val choices = listOf("toggle") + runtimeSupportedKeyboardActions.map { it.wireCode }
                 choices.forEach { token ->
                     val label = inputKeyboardTokenLabel(token)
                     if ((token == "toggle" || canReplaceSwitch) && label.contains(search.trim(), ignoreCase = true)) {
-                        TextButton(onClick = {
-                            legacy = false
-                            tokens = tokens.toMutableList().apply {
-                                val at = insertion
-                                if (at != null) add(at, token) else set(requireNotNull(selected), token)
-                            }
-                            selected = null; insertion = null
-                        }, modifier = Modifier.fillMaxWidth().testTag("input-keyboard-choice-$token")) { Text(label) }
+                        TextButton(onClick = { applyKey(token) }, modifier = Modifier.fillMaxWidth().testTag("input-keyboard-choice-$token")) { Text(label) }
                     }
                 }
             }
@@ -97,14 +107,28 @@ internal fun InputKeyboardEditor(value: String, onRight: Boolean, onDismiss: () 
                 modifier = Modifier.testTag("input-keyboard-reset")) { Text(stringResource(R.string.settings_input_keyboard_reset)) }
         }
     }
+    if (editChord) {
+        KeyboardChordDialog(
+            current = selected?.let(tokens::getOrNull)?.let(::keyboardChordFromInputToken),
+            onDismiss = { editChord = false },
+            onSave = {
+                applyKey(it.wireCode)
+                editChord = false
+            },
+        )
+    }
 }
+
+private fun keyboardChordFromInputToken(token: String): KeyboardDeckAction.Chord? =
+    token.takeIf { it.startsWith(KeyboardDeckAction.CHORD_PREFIX) }
+        ?.let { KeyboardDeckAction.fromWireCode(it) as KeyboardDeckAction.Chord }
 
 @Composable
 internal fun inputKeyboardTokenLabel(token: String): String = when (token) {
     "input" -> stringResource(R.string.settings_input_keyboard_field)
     "toggle" -> stringResource(R.string.terminal_typing_toggle)
     "enter" -> stringResource(R.string.terminal_enter_short)
-    else -> KeyboardAction.entries.first { it.wireCode == token }.let {
+    else -> KeyboardDeckAction.fromWireCode(token).let {
         toInputAccessoryAction(it)?.label?.resolve() ?: keyboardActionLabel(it)
     }
 }

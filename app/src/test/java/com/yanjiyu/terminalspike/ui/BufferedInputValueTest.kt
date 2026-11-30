@@ -9,6 +9,19 @@ import org.junit.Test
 
 class BufferedInputValueTest {
     @Test
+    fun newlineReplacesSelectionInDraftAndLeavesCaretAfterIt() {
+        var stored = ""
+        val draft = BufferedInputDraftState { stored = it }
+        draft.update(TextFieldValue("first--second", TextRange(7, 5)), 11L)
+
+        draft.insertNewline(11L)
+
+        assertEquals("first\nsecond", draft.value.text)
+        assertEquals(TextRange(6), draft.value.selection)
+        assertEquals(draft.value.text, stored)
+    }
+
+    @Test
     fun draftSurvivesRecreationAndOnlyAcceptedSendClearsStorage() {
         var stored = ""
         fun reopen() = BufferedInputDraftState(stored) { stored = it }

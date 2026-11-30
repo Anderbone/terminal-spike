@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.ui.resolve
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
@@ -45,7 +47,7 @@ class ExtraKeysBarShortcutTest {
     fun ordinaryKeyLongPressReplacesWithoutSendingAndCanBeDismissed() {
         val received = mutableListOf<TerminalAccessoryAction>()
         val actions = androidx.compose.runtime.mutableStateOf(com.yanjiyu.terminalspike.ui.settings.defaultRuntimeAccessoryActions())
-        var replacement: List<KeyboardAction>? = null
+        var replacement: List<KeyboardDeckAction>? = null
         composeRule.setContent {
             MaterialTheme {
                 Box(Modifier.width(360.dp)) {
@@ -90,6 +92,56 @@ class ExtraKeysBarShortcutTest {
         composeRule.onNodeWithContentDescription(description(TerminalExtraKey.TAB)).performClick()
         composeRule.runOnIdle {
             assertEquals(TerminalExtraKey.TAB, (received.single() as TerminalAccessoryAction.Key).key)
+        }
+    }
+
+    @Test
+    fun longPressCreatesAndEditsAChordAndOffersNewline() {
+        val received = mutableListOf<TerminalAccessoryAction>()
+        val buttons = androidx.compose.runtime.mutableStateOf(listOf(
+            TerminalExtraKey.ESC.toAccessoryAction(stableId = "escape"),
+            TerminalExtraKey.ENTER.toAccessoryAction(stableId = "enter"),
+        ))
+        composeRule.setContent {
+            MaterialTheme {
+                TerminalAccessoryBar(
+                    actions = buttons.value,
+                    modifiers = AccessoryModifierSnapshot(),
+                    customizationEnabled = true, inputTargetId = 11L,
+                    bufferedInputSendEnabled = true,
+                    bufferedInputDraftState = remember { BufferedInputDraftState() },
+                    onAction = { received += it },
+                    onReplaceActions = { _, updated ->
+                        buttons.value = updated.map {
+                            requireNotNull(com.yanjiyu.terminalspike.ui.settings.toInputAccessoryAction(it))
+                        }
+                    },
+                    onCustomize = {}, onSendBufferedInput = { _, _ -> true },
+                    onBufferedInputModeChanged = {}, onDirectInputMode = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(description(TerminalExtraKey.ESC))
+            .performTouchInput { longClick() }
+        composeRule.onNodeWithText("New key combination").performClick()
+        composeRule.onNodeWithText("Shift").performClick()
+        composeRule.onNodeWithText("Enter").performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithContentDescription("Shift+Enter").performClick()
+        composeRule.runOnIdle {
+            assertEquals("chord:shift+enter", received.single().stableId)
+        }
+
+        composeRule.onNodeWithContentDescription("Shift+Enter").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Edit key combination").performClick()
+        composeRule.onNodeWithText("Ctrl").performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithContentDescription("Ctrl+Shift+Enter").performTouchInput { longClick() }
+        composeRule.onNodeWithContentDescription("Replace with Newline ↵").performClick()
+        composeRule.onNodeWithContentDescription("Newline ↵").performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("chord:shift+enter", "newline"), received.map { it.stableId })
+            assertEquals(listOf("newline", "enter"), buttons.value.map { it.stableId })
         }
     }
 

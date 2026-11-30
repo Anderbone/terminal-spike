@@ -67,7 +67,7 @@ font downloads are not supported. App theme mode and terminal palette are separa
   spikectl keyboard list
   spikectl keyboard get --id UUID
   spikectl keyboard update --id UUID --revision NUMBER
-      [--actions escape,tab,control,arrow_up,arrow_down,enter]
+      [--actions 'escape,tab,enter,newline,chord:ctrl+alt+up']
       [--layout CODE] [--modifier-behavior CODE] [--input-mode raw|text]
       [--haptic-feedback-enabled true|false] [--key-repeat-enabled true|false]
       [--tmux-prefix C-b]
@@ -95,7 +95,8 @@ the defaults. Empty group/tag clears them. Connection edits apply on next connec
 Updates/deletes require the revision returned by the latest read. CONFLICT means
 read again and reconsider the edit. Forward indexes start at 1; rules take effect
 on the next connection, and this tool never reconnects a running terminal.
-Use capabilities for valid keyboard enum codes. actions replaces the whole deck;
+Use capabilities for built-in keyboard codes. Chords use chord:ctrl+alt+up syntax.
+The actions option replaces the whole deck;
 preserve existing keys unless asked to remove them. For complex/multiline values,
 replace flags with --json '{...}' or --json-file PATH (camelCase property names).
 --json-file - reads JSON from stdin. Never edit the app database/settings files.

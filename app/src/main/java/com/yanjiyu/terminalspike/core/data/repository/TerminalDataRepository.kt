@@ -7,6 +7,7 @@ import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
 import com.yanjiyu.terminalspike.core.model.HostProfile
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.core.model.ModelLimits
@@ -138,7 +139,7 @@ internal interface TerminalDataPersistence {
 
     suspend fun deleteSnippet(snippetId: String): Boolean
 
-    suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardAction>)
+    suspend fun replaceDefaultKeyboardActions(actions: List<KeyboardDeckAction>)
 
     suspend fun copyPassword(hostId: String): ByteArray
 
@@ -935,9 +936,9 @@ private fun requireCanonicalPersistentId(value: String, fieldName: String) {
 }
 
 private fun mergeCompatibilityKeyboardActions(
-    current: List<KeyboardAction>,
-    requestedVisible: List<KeyboardAction>,
-): List<KeyboardAction> {
+    current: List<KeyboardDeckAction>,
+    requestedVisible: List<KeyboardDeckAction>,
+): List<KeyboardDeckAction> {
     val requested = requestedVisible.iterator()
     return buildList(current.size + requestedVisible.size) {
         current.forEach { action ->
@@ -1135,7 +1136,7 @@ private fun TerminalDataRecords.toLegacySettings(ids: EphemeralTerminalIdRegistr
         )
     }
     val mappedKeys = defaultKeyboardProfile.orderedActions
-        .mapNotNull(KeyboardAction::toTerminalExtraKeyOrNull)
+        .mapNotNull(KeyboardDeckAction::toTerminalExtraKeyOrNull)
         .upgradeShippedDefaultDeck()
     val keyboardRuntimeCompatible = defaultKeyboardProfile.supportsCompatibilityRuntime()
     return UserSettings(
@@ -1266,7 +1267,8 @@ private fun TerminalExtraKey.toKeyboardAction(): KeyboardAction = when (this) {
     TerminalExtraKey.PERCENT -> KeyboardAction.PERCENT
 }
 
-private fun KeyboardAction.toTerminalExtraKeyOrNull(): TerminalExtraKey? = when (this) {
+private fun KeyboardDeckAction.toTerminalExtraKeyOrNull(): TerminalExtraKey? = when (this) {
+    is KeyboardDeckAction.Chord -> null
     KeyboardAction.ESCAPE -> TerminalExtraKey.ESC
     KeyboardAction.CONTROL -> TerminalExtraKey.CTRL
     KeyboardAction.ALT -> TerminalExtraKey.ALT
@@ -1350,5 +1352,6 @@ private fun KeyboardAction.toTerminalExtraKeyOrNull(): TerminalExtraKey? = when 
     KeyboardAction.AI_AGENTS,
     KeyboardAction.KEYBOARD_SETTINGS,
     KeyboardAction.EXPANDED_KEYBOARD,
+    KeyboardAction.NEWLINE,
     -> null
 }

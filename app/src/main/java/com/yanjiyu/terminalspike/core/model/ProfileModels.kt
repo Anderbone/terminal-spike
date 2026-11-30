@@ -105,7 +105,7 @@ data class TerminalProfile(
 data class KeyboardProfile(
     val id: String,
     val name: String,
-    val orderedActions: List<KeyboardAction>,
+    val orderedActions: List<KeyboardDeckAction>,
     val layout: KeyboardLayout,
     val modifierBehavior: ModifierBehavior,
     val hapticFeedbackEnabled: Boolean,

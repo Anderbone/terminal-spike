@@ -146,7 +146,7 @@ enum class SessionState(override val wireCode: String) : WireCoded {
     }
 }
 
-enum class KeyboardAction(override val wireCode: String) : WireCoded {
+enum class KeyboardAction(override val wireCode: String) : KeyboardDeckAction {
     ESCAPE("escape"),
     CONTROL("control"),
     ALT("alt"),
@@ -230,6 +230,7 @@ enum class KeyboardAction(override val wireCode: String) : WireCoded {
     CARET("caret"),
     PERCENT("percent"),
     EXPANDED_KEYBOARD("expanded_keyboard"),
+    NEWLINE("newline"),
     ;
 
     companion object {

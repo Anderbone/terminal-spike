@@ -59,6 +59,27 @@ class ControlProtocolTest {
         assertEquals("CONFLICT", conflict.code)
     }
 
+    @Test fun localAgentCanSetNewlineAndChordsInBothKeyboardLayouts() {
+        val profile = patchControlKeyboard(keyboard(), json(
+            """{"revision":20,"actions":["enter","newline","chord:Shift+Ctrl+Tab"]}""",
+        ))
+        assertEquals(listOf("enter", "newline", "chord:ctrl+shift+tab"), profile.orderedActions.map { it.wireCode })
+        val settings = com.yanjiyu.terminalspike.core.data.settings.AppSettings.getDefaultInstance()
+        val layout = "enter,toggle,newline,chord:alt+comma,input"
+        val appearance = patchControlAppAppearance(settings, json(
+            """{"revision":${appearanceRevision(settings)},"inputKeyboardLayout":"$layout"}""",
+        ))
+        assertEquals(layout, appearance.inputKeyboardLayout)
+        assertThrows(IllegalArgumentException::class.java) {
+            patchControlKeyboard(keyboard(), json("""{"revision":20,"actions":["chord:shift+no-such-key"]}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            patchControlKeyboard(keyboard(), json(
+                """{"revision":20,"actions":["chord:ctrl+alt+a","chord:Alt+CTRL+A"]}""",
+            ))
+        }
+    }
+
     @Test fun keyboardPatchRejectsDuplicateUnknownEmptyKeysAndCoercedBooleans() {
         listOf(
             """{"revision":20,"actions":["escape","escape"]}""",

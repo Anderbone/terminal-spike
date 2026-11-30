@@ -1,6 +1,7 @@
 package com.yanjiyu.terminalspike.terminal.view
 
 import com.yanjiyu.terminalspike.R
+import com.yanjiyu.terminalspike.settings.SnippetKeyChord
 import com.yanjiyu.terminalspike.ui.UiText
 import com.yanjiyu.terminalspike.ui.uiText
 import com.yanjiyu.terminalspike.ui.uiToken
@@ -121,6 +122,14 @@ sealed interface TerminalAccessoryAction {
             }
     }
 
+    data class Chord(
+        val chord: String,
+        override val stableId: String,
+        override val label: UiText,
+    ) : TerminalAccessoryAction {
+        override val accessibilityDescription: UiText get() = label
+    }
+
     data class TmuxPrefix(
         val chord: String,
         override val stableId: String = "configured:tmux_prefix",
@@ -207,6 +216,9 @@ fun TerminalAccessoryAction.resolve(
     is TerminalAccessoryAction.Local -> TerminalAccessoryDispatch.Local(action)
     is TerminalAccessoryAction.TmuxPrefix -> TerminalAccessoryDispatch.Bytes(
         requireNotNull(encodeTerminalChord(chord)),
+    )
+    is TerminalAccessoryAction.Chord -> TerminalAccessoryDispatch.Bytes(
+        requireNotNull(SnippetKeyChord.encode(chord)).copyOf(),
     )
     is TerminalAccessoryAction.Key -> key.resolveBytes(modifiers)
 }

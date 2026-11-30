@@ -68,7 +68,7 @@ object KeyboardDefaultInheritance {
             val owner = state.owners[index]
             owner == "x" || owner.endsWith('!') || old[owner]?.action != action
         }.toSet()
-        val actions = mutableListOf<KeyboardAction>()
+        val actions = mutableListOf<KeyboardDeckAction>()
         val owners = mutableListOf<String>()
         profile.orderedActions.forEachIndexed { index, action ->
             val owner = state.owners[index]
@@ -82,7 +82,7 @@ object KeyboardDefaultInheritance {
             }
         }
         target.filter { it.id !in old }.forEach {
-            if (it.action !in actions) { actions += it.action; owners += it.id }
+            if (actions.size < KeyboardAction.entries.size && it.action !in actions) { actions += it.action; owners += it.id }
         }
         // A future default must never erase the last user-accessible button.
         if (actions.isEmpty()) return profile

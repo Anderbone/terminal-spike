@@ -5,6 +5,7 @@ import com.yanjiyu.terminalspike.core.data.settings.AppSettings
 import com.yanjiyu.terminalspike.core.model.CursorStyle
 import com.yanjiyu.terminalspike.core.model.CustomTerminalTheme
 import com.yanjiyu.terminalspike.core.model.InputKeyboardLayout
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.TerminalProfile
 import com.yanjiyu.terminalspike.terminal.model.TerminalRendererProfile
 import com.yanjiyu.terminalspike.terminal.model.TerminalTheme
@@ -135,7 +136,9 @@ internal fun patchControlAppAppearance(current: AppSettings, p: JsonObject): App
         p["buttonColors"]?.let { value ->
             require(value is JsonObject && value.size <= 256)
             val colors = value.mapValues { (id, color) ->
-                require(id.length in 1..100 && id.matches(Regex("[a-zA-Z0-9_:.-]+")))
+                require(id.length in 1..100 && (id.matches(Regex("[a-zA-Z0-9_:.-]+")) ||
+                    id.startsWith(KeyboardDeckAction.CHORD_PREFIX) &&
+                    KeyboardDeckAction.fromWireCode(id).wireCode == id))
                 require(color is JsonPrimitive && color.isString)
                 controlColour(color.content)
                 color.content.uppercase()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,14 +45,17 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yanjiyu.terminalspike.R
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
+import com.yanjiyu.terminalspike.core.model.KeyboardDeckAction
 import com.yanjiyu.terminalspike.core.model.KeyboardLayout
 import com.yanjiyu.terminalspike.core.model.KeyboardProfile
 import com.yanjiyu.terminalspike.ui.TerminalShortcutEditorKey
 import com.yanjiyu.terminalspike.ui.TerminalShortcutPreview
+import com.yanjiyu.terminalspike.ui.editableAccessoryKeyboardActions
 import com.yanjiyu.terminalspike.ui.theme.AppDialog
 
 @Composable
@@ -59,6 +63,7 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
     val profile = state.keyboardProfile
     var editInputKeys by remember { mutableStateOf(false) }
     var editKeys by remember { mutableStateOf(false) }
+    var addChord by remember(profile?.id) { mutableStateOf(false) }
     var replacementIndex by remember(profile?.id) { mutableStateOf<Int?>(null) }
     var resetRequested by remember { mutableStateOf(false) }
     if (editInputKeys) {
@@ -82,25 +87,29 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
             item(key = R.string.settings_keyboard_preset_heading) { SectionLabel(R.string.settings_keyboard_preset_heading) }
             item {
                 val selectedPresetId = KeyboardPresets.selectedId(profile)
-                HorizontalChoices {
-                    KeyboardPresets.selectable.forEach { preset ->
-                        FilterChip(
-                            selected = selectedPresetId == preset.id,
-                            onClick = { actions.onKeyboardPreset(preset.id) },
-                            label = { Text(stringResource(preset.labelRes)) },
-                        )
-                    }
-                    if (selectedPresetId == "custom") {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_keyboard_preset_custom),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
+                Column {
+                    KeyboardPresets.selectable.chunked(2).forEach { presets ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            presets.forEach { preset ->
+                                KeyboardChoice(
+                                    label = stringResource(preset.labelRes),
+                                    selected = selectedPresetId == preset.id,
+                                    onClick = { actions.onKeyboardPreset(preset.id) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (presets.size == 1) {
+                                if (selectedPresetId == "custom") {
+                                    KeyboardChoice(
+                                        label = stringResource(R.string.settings_keyboard_preset_custom),
+                                        selected = true,
+                                        onClick = null,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Box(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -122,6 +131,11 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
                     onClick = { editKeys = true },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 ) { Text(stringResource(R.string.settings_edit_keyboard_keys)) }
+                OutlinedButton(
+                    onClick = { addChord = true },
+                    enabled = profile.orderedActions.size < KeyboardAction.entries.size,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) { Text(stringResource(R.string.settings_keyboard_new_chord)) }
                 Text(
                     text = stringResource(R.string.settings_keyboard_key_count, profile.orderedActions.size, profile.layout.rowCount),
                     style = MaterialTheme.typography.bodySmall,
@@ -132,20 +146,17 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
             item { SectionDivider() }
             item(key = R.string.settings_keyboard_layout_heading) { SectionLabel(R.string.settings_keyboard_layout_heading) }
             item {
-                HorizontalChoices {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KeyboardLayout.entries.forEach { layout ->
-                        FilterChip(
+                        KeyboardChoice(
+                            label = stringResource(if (layout == KeyboardLayout.ONE_ROW) {
+                                R.string.settings_keyboard_one_row
+                            } else {
+                                R.string.settings_keyboard_two_rows
+                            }),
                             selected = profile.layout == layout,
                             onClick = { actions.onKeyboardLayout(layout) },
-                            label = {
-                                Text(
-                                    if (layout == KeyboardLayout.ONE_ROW) {
-                                        stringResource(R.string.settings_keyboard_one_row)
-                                    } else {
-                                        stringResource(R.string.settings_keyboard_two_rows)
-                                    },
-                                )
-                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -217,6 +228,18 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
         }
     }
 
+    if (addChord && profile != null) {
+        val current = profile.toRuntimeAccessoryActionsOrNull()
+            ?.let(::editableAccessoryKeyboardActions) ?: profile.orderedActions
+        KeyboardChordDialog(
+            onDismiss = { addChord = false },
+            canSave = { it !in current && current.size < KeyboardAction.entries.size },
+            onSave = {
+                actions.onKeyboardActions(current + it)
+                addChord = false
+            },
+        )
+    }
     if (editKeys && profile != null) {
         KeyboardActionsDialog(
             initialActions = profile.orderedActions,
@@ -235,9 +258,9 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
                 current = current,
                 onDismiss = { replacementIndex = null },
                 onSelect = { replacement ->
-                    actions.onKeyboardActions(
-                        replaceKeyboardActionAt(profile.orderedActions, index, replacement),
-                    )
+                    if (current != replacement) {
+                        actions.onKeyboardActions(replaceKeyboardActionAt(profile.orderedActions, index, replacement))
+                    }
                     replacementIndex = null
                 },
             )
@@ -254,6 +277,17 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
             },
         )
     }
+}
+
+@Composable
+private fun KeyboardChoice(label: String, selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier) {
+    FilterChip(
+        selected = selected,
+        enabled = onClick != null,
+        onClick = { onClick?.invoke() },
+        modifier = modifier,
+        label = { Text(label, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+    )
 }
 
 internal const val KeyboardPreviewKeyTestTagPrefix = "keyboard-preview-key-"
@@ -280,12 +314,17 @@ private fun KeyboardDeckPreview(
 
 @Composable
 internal fun KeyboardKeyReplacementDialog(
-    current: KeyboardAction,
+    current: KeyboardDeckAction,
     onDismiss: () -> Unit,
-    onSelect: (KeyboardAction) -> Unit,
+    onSelect: (KeyboardDeckAction) -> Unit,
     onRemove: (() -> Unit)? = null,
 ) {
+    var editChord by remember(current) { mutableStateOf(false) }
     var search by remember(current) { mutableStateOf("") }
+    if (editChord) {
+        KeyboardChordDialog(current as? KeyboardDeckAction.Chord, onDismiss = { editChord = false }, onSave = onSelect)
+        return
+    }
     val choices = runtimeSupportedKeyboardActions.filter { action ->
         keyboardActionSearchText(action).contains(search.trim(), ignoreCase = true)
     }
@@ -313,6 +352,9 @@ internal fun KeyboardKeyReplacementDialog(
                     label = { Text(stringResource(R.string.settings_keyboard_replace_search)) },
                     singleLine = true,
                 )
+                TextButton(onClick = { editChord = true }) {
+                    Text(stringResource(if (current is KeyboardDeckAction.Chord) R.string.settings_keyboard_edit_chord else R.string.settings_keyboard_new_chord))
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 60.dp),
                     modifier = Modifier
@@ -394,11 +436,11 @@ internal const val KeyboardEditorDeckTestTag = "keyboard-editor-deck"
 internal const val KeyboardEditorRowTestTagPrefix = "keyboard-editor-row-"
 internal const val KeyboardEditorKeyTestTagPrefix = "keyboard-editor-key-"
 
-internal fun replaceKeyboardActionAt(
-    actions: List<KeyboardAction>,
+internal fun <T : KeyboardDeckAction> replaceKeyboardActionAt(
+    actions: List<T>,
     index: Int,
-    replacement: KeyboardAction,
-): List<KeyboardAction> {
+    replacement: T,
+): List<T> {
     require(index in actions.indices) { "Keyboard action position is out of range." }
     val current = actions[index]
     if (replacement == current) return actions
@@ -411,15 +453,16 @@ internal fun replaceKeyboardActionAt(
 
 @Composable
 private fun KeyboardActionsDialog(
-    initialActions: List<KeyboardAction>,
+    initialActions: List<KeyboardDeckAction>,
     buttonColors: Map<String, String>,
     rowCount: Int,
     onDismiss: () -> Unit,
-    onSave: (List<KeyboardAction>) -> Unit,
+    onSave: (List<KeyboardDeckAction>) -> Unit,
 ) {
     var actions by remember(initialActions) { mutableStateOf(initialActions) }
     var search by remember { mutableStateOf("") }
     var replacementIndex by remember { mutableStateOf<Int?>(null) }
+    var addChord by remember { mutableStateOf(false) }
     val available = runtimeSupportedKeyboardActions.filter { action ->
         action !in actions && keyboardActionSearchText(action).contains(search.trim(), ignoreCase = true)
     }
@@ -454,13 +497,16 @@ private fun KeyboardActionsDialog(
                     label = { Text(stringResource(R.string.settings_add_key)) },
                     singleLine = true,
                 )
+                TextButton(onClick = { addChord = true }, enabled = actions.size < KeyboardAction.entries.size) {
+                    Text(stringResource(R.string.settings_keyboard_new_chord))
+                }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)) {
                     items(available.take(30), key = KeyboardAction::wireCode) { action ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .clickable(role = Role.Button) { actions = actions + action }
+                                .clickable(enabled = actions.size < KeyboardAction.entries.size, role = Role.Button) { actions = actions + action }
                                 .padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -478,6 +524,17 @@ private fun KeyboardActionsDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+
+    if (addChord) {
+        KeyboardChordDialog(
+            onDismiss = { addChord = false },
+            canSave = { it !in actions },
+            onSave = {
+                actions = actions + it
+                addChord = false
+            },
+        )
+    }
 
     replacementIndex?.let { index ->
         actions.getOrNull(index)?.let { current ->
@@ -504,10 +561,10 @@ private fun KeyboardActionsDialog(
 @Composable
 private fun KeyboardActionEditorDeck(
     buttonColors: Map<String, String>,
-    actions: List<KeyboardAction>,
+    actions: List<KeyboardDeckAction>,
     rowCount: Int,
     onReplace: (Int) -> Unit,
-    onMove: (KeyboardAction, KeyboardActionMove) -> Unit,
+    onMove: (KeyboardDeckAction, KeyboardActionMove) -> Unit,
 ) {
     val visibleRowCount = rowCount.coerceAtLeast(1)
     val columns = ((actions.size + visibleRowCount - 1) / visibleRowCount).coerceAtLeast(1)
@@ -551,7 +608,7 @@ private fun KeyboardActionEditorDeck(
 private fun KeyboardActionEditorKey(
     buttonColors: Map<String, String>,
     modifier: Modifier = Modifier,
-    action: KeyboardAction,
+    action: KeyboardDeckAction,
     index: Int,
     actionCount: Int,
     onReplace: () -> Unit,
@@ -616,11 +673,18 @@ private fun KeyboardActionEditorKey(
 }
 
 @Composable
-internal fun keyboardActionSearchText(action: KeyboardAction): String =
+internal fun keyboardActionSearchText(action: KeyboardDeckAction): String =
     "${action.wireCode} ${keyboardActionLabel(action)}".replace('_', ' ')
 
 @Composable
-internal fun keyboardActionLabel(action: KeyboardAction): String = when (action) {
+internal fun keyboardActionLabel(action: KeyboardDeckAction): String = when (action) {
+    is KeyboardDeckAction.Chord -> action.displayLabel
+    is KeyboardAction -> builtInKeyboardActionLabel(action)
+}
+
+@Composable
+private fun builtInKeyboardActionLabel(action: KeyboardAction): String = when (action) {
+    KeyboardAction.NEWLINE -> stringResource(R.string.settings_keyboard_action_newline)
     KeyboardAction.ESCAPE -> stringResource(R.string.settings_keyboard_action_escape)
     KeyboardAction.CONTROL -> stringResource(R.string.settings_keyboard_action_control)
     KeyboardAction.ALT -> stringResource(R.string.settings_keyboard_action_alt)

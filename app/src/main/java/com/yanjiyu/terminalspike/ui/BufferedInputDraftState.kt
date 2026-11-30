@@ -33,6 +33,15 @@ class BufferedInputDraftState(
         if (textChanged) persistText(value.text)
     }
 
+    internal fun insertNewline(activeSessionId: Long) {
+        val start = value.selection.min
+        val end = value.selection.max
+        update(TextFieldValue(
+            text = value.text.replaceRange(start, end, "\n"),
+            selection = TextRange(start + 1),
+        ), activeSessionId)
+    }
+
     internal fun finishComposition() {
         value = value.copy(composition = null)
     }
