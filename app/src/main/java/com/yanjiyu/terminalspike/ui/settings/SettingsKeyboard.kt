@@ -61,6 +61,10 @@ import com.yanjiyu.terminalspike.ui.theme.AppDialog
 @Composable
 internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) {
     val profile = state.keyboardProfile
+    val editableActions = remember(profile) {
+        profile?.toRuntimeAccessoryActionsOrNull()?.let(::editableAccessoryKeyboardActions)
+            ?: profile?.orderedActions.orEmpty()
+    }
     var editInputKeys by remember { mutableStateOf(false) }
     var editKeys by remember { mutableStateOf(false) }
     var addChord by remember(profile?.id) { mutableStateOf(false) }
@@ -99,11 +103,12 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
                                 )
                             }
                             if (presets.size == 1) {
-                                if (selectedPresetId == "custom") {
+                                if (selectedPresetId == KeyboardPresets.CUSTOM_ID || state.hasSavedCustomKeyboard) {
                                     KeyboardChoice(
                                         label = stringResource(R.string.settings_keyboard_preset_custom),
-                                        selected = true,
-                                        onClick = null,
+                                        selected = selectedPresetId == KeyboardPresets.CUSTOM_ID,
+                                        onClick = if (selectedPresetId == KeyboardPresets.CUSTOM_ID) null
+                                            else ({ actions.onKeyboardPreset(KeyboardPresets.CUSTOM_ID) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                 } else {
@@ -229,8 +234,7 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
     }
 
     if (addChord && profile != null) {
-        val current = profile.toRuntimeAccessoryActionsOrNull()
-            ?.let(::editableAccessoryKeyboardActions) ?: profile.orderedActions
+        val current = editableActions
         KeyboardChordDialog(
             onDismiss = { addChord = false },
             canSave = { it !in current && current.size < KeyboardAction.entries.size },
@@ -242,24 +246,24 @@ internal fun KeyboardSettings(state: SettingsUiState, actions: SettingsActions) 
     }
     if (editKeys && profile != null) {
         KeyboardActionsDialog(
-            initialActions = profile.orderedActions,
+            initialActions = editableActions,
             buttonColors = state.buttonColors,
             rowCount = profile.layout.rowCount,
             onDismiss = { editKeys = false },
             onSave = {
                 editKeys = false
-                actions.onKeyboardActions(it)
+                if (it != editableActions) actions.onKeyboardActions(it)
             },
         )
     }
     replacementIndex?.let { index ->
-        profile?.orderedActions?.getOrNull(index)?.let { current ->
+        editableActions.getOrNull(index)?.let { current ->
             KeyboardKeyReplacementDialog(
                 current = current,
                 onDismiss = { replacementIndex = null },
                 onSelect = { replacement ->
                     if (current != replacement) {
-                        actions.onKeyboardActions(replaceKeyboardActionAt(profile.orderedActions, index, replacement))
+                        actions.onKeyboardActions(replaceKeyboardActionAt(editableActions, index, replacement))
                     }
                     replacementIndex = null
                 },
@@ -451,6 +455,13 @@ internal fun <T : KeyboardDeckAction> replaceKeyboardActionAt(
     }
 }
 
+internal inline fun keyboardActionsToAdd(
+    current: List<KeyboardDeckAction>,
+    matchesSearch: (KeyboardAction) -> Boolean,
+): List<KeyboardAction> = runtimeSupportedKeyboardActions.filter { action ->
+    action !in current && matchesSearch(action)
+}
+
 @Composable
 private fun KeyboardActionsDialog(
     initialActions: List<KeyboardDeckAction>,
@@ -463,8 +474,8 @@ private fun KeyboardActionsDialog(
     var search by remember { mutableStateOf("") }
     var replacementIndex by remember { mutableStateOf<Int?>(null) }
     var addChord by remember { mutableStateOf(false) }
-    val available = runtimeSupportedKeyboardActions.filter { action ->
-        action !in actions && keyboardActionSearchText(action).contains(search.trim(), ignoreCase = true)
+    val available = keyboardActionsToAdd(actions) { action ->
+        keyboardActionSearchText(action).contains(search.trim(), ignoreCase = true)
     }
     AppDialog(
         onDismissRequest = onDismiss,
@@ -501,7 +512,7 @@ private fun KeyboardActionsDialog(
                     Text(stringResource(R.string.settings_keyboard_new_chord))
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)) {
-                    items(available.take(30), key = KeyboardAction::wireCode) { action ->
+                    items(available, key = KeyboardAction::wireCode) { action ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -673,8 +684,14 @@ private fun KeyboardActionEditorKey(
 }
 
 @Composable
-internal fun keyboardActionSearchText(action: KeyboardDeckAction): String =
-    "${action.wireCode} ${keyboardActionLabel(action)}".replace('_', ' ')
+internal fun keyboardActionSearchText(action: KeyboardDeckAction): String {
+    val text = "${action.wireCode} ${keyboardActionLabel(action)}".replace('_', ' ')
+    return if (action == KeyboardAction.SNIPPETS) {
+        "$text ${stringResource(R.string.ui_command_snippets)}"
+    } else {
+        text
+    }
+}
 
 @Composable
 internal fun keyboardActionLabel(action: KeyboardDeckAction): String = when (action) {

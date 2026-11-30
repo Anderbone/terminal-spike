@@ -2,11 +2,23 @@ package com.yanjiyu.terminalspike.ui.settings
 
 import com.yanjiyu.terminalspike.core.model.KeyboardAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardActionReplacementTest {
+    @Test
+    fun customKeyboardCanAddSnippetsWithoutSearching() {
+        val current = listOf(KeyboardAction.ESCAPE)
+        val available = keyboardActionsToAdd(current) { true }
+
+        assertTrue("Snippets must be in the unfiltered add-key list", KeyboardAction.SNIPPETS in available)
+        assertFalse(KeyboardAction.ESCAPE in available)
+        assertFalse(KeyboardAction.SNIPPETS in keyboardActionsToAdd(current + KeyboardAction.SNIPPETS) { true })
+    }
+
     @Test
     fun replacementKeepsTheExactPositionAndCount() {
         val original = KeyboardPresets.general.actions

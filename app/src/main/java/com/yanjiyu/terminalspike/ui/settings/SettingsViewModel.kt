@@ -5,9 +5,13 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.yanjiyu.terminalspike.R
 import com.yanjiyu.terminalspike.TerminalSpikeApplication
 import com.yanjiyu.terminalspike.core.data.repository.SettingsMutationScope
+import com.yanjiyu.terminalspike.core.data.repository.asSavedCustomKeyboardLayout
+import com.yanjiyu.terminalspike.core.data.repository.isSavedCustomKeyboardLayout
+import com.yanjiyu.terminalspike.core.data.repository.savedCustomKeyboardId
 import com.yanjiyu.terminalspike.core.data.settings.AppSettings
 import com.yanjiyu.terminalspike.core.data.migration.LegacyIds
 import com.yanjiyu.terminalspike.core.data.settings.CURRENT_KEYBOARD_DECK_REVISION
@@ -83,10 +87,16 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
                 combine(
                     container.settings.settings,
                     container.terminalProfiles.observeAll(),
-                    container.keyboardProfiles.observeAll(),
+                    container.keyboardProfiles.observeWithSavedLayouts(),
                     container.customTerminalThemes.observeAll(),
                     profileTargets,
                 ) { settings, terminalProfiles, keyboardProfiles, customThemes, targets ->
+                    val keyboardProfile = resolveSettingsProfile(
+                        profiles = keyboardProfiles.filterNot { it.isSavedCustomKeyboardLayout() },
+                        requestedId = targets.keyboardProfileId,
+                        defaultId = settings.defaultKeyboardProfileId,
+                        idOf = KeyboardProfile::id,
+                    )
                     SettingsUiState(
                         preferences = settings.toPreferences(),
                         buttonColors = settings.buttonColorsMap,
@@ -96,12 +106,10 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
                             defaultId = settings.defaultTerminalProfileId,
                             idOf = TerminalProfile::id,
                         ),
-                        keyboardProfile = resolveSettingsProfile(
-                            profiles = keyboardProfiles,
-                            requestedId = targets.keyboardProfileId,
-                            defaultId = settings.defaultKeyboardProfileId,
-                            idOf = KeyboardProfile::id,
-                        ),
+                        keyboardProfile = keyboardProfile,
+                        hasSavedCustomKeyboard = keyboardProfile?.let { profile ->
+                            keyboardProfiles.any { it.id == savedCustomKeyboardId(profile.id) }
+                        } == true,
                         importedFonts = fontStore.list(),
                         customTerminalThemes = customThemes,
                         profilesLoading = false,
@@ -429,20 +437,22 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun applyKeyboardPreset(presetId: String) {
-        val preset = KeyboardPresets.selectable.firstOrNull { it.id == presetId } ?: return
-        updateKeyboardProfile { current ->
-            current.copy(
-                orderedActions = preset.actions,
-                layout = preset.layout,
-                modifierBehavior = preset.modifierBehavior,
-                hapticFeedbackEnabled = preset.hapticFeedbackEnabled,
-                keyRepeatEnabled = preset.keyRepeatEnabled,
-                inputMode = preset.inputMode,
-                tmuxPrefix = preset.tmuxPrefix,
-                defaultLayoutState = if (preset.id == KeyboardPresets.general.id)
-                    com.yanjiyu.terminalspike.core.model.KeyboardDefaultInheritance.reset(current).defaultLayoutState
-                    else null,
-            )
+        val id = _uiState.value.keyboardProfile?.id ?: return
+        mutate {
+            write {
+                container.database.withTransaction {
+                    val profiles = container.keyboardProfiles
+                    val current = checkNotNull(profiles.get(id))
+                    val savedCustom = profiles.get(savedCustomKeyboardId(id))
+                    val change = KeyboardPresets.switchLayout(current, presetId, savedCustom)
+                        ?: return@withTransaction
+                    change.customToSave?.asSavedCustomKeyboardLayout()?.let { snapshot ->
+                        if (savedCustom == null) profiles.insert(snapshot)
+                        else check(profiles.update(snapshot))
+                    }
+                    check(profiles.update(change.active.copy(updatedAtEpochMillis = System.currentTimeMillis())))
+                }
+            }
         }
     }
 

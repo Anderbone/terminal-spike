@@ -1,4 +1,3 @@
-• Assign custom key combinations to terminal shortcut buttons and add a New line key to the buffered input bar.
-• Run your default AI agent with one tap, or manage agents by long-pressing the AI key.
-• Swipe to open or collapse the Herdr sidebar on wide layouts.
-• Share selected phone folders with Local Arch. Optional Android all-files access enables direct shared-storage paths in new local shells.
+• Keep your custom terminal keyboard when switching between built-in presets. Select Custom to return to it.
+• Replace a shortcut in place while keeping the surrounding keys in order.
+• Add the Command snippets shortcut from the full accessory-key list or find it by searching.

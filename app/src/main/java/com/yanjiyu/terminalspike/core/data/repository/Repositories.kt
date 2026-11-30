@@ -163,6 +163,9 @@ class KeyboardProfileRepository(private val dao: KeyboardProfileDao) {
     }
 
     fun observeAll(): Flow<List<KeyboardProfile>> =
+        observeWithSavedLayouts().map { profiles -> profiles.filterNot { it.isSavedCustomKeyboardLayout() } }
+
+    internal fun observeWithSavedLayouts(): Flow<List<KeyboardProfile>> =
         dao.observeAllWithKeys().map { rows -> rows.map { it.toDomainModel().persistInitialOwnership() } }
 
     suspend fun get(id: String): KeyboardProfile? = dao.findWithKeys(id)?.toDomainModel()?.persistInitialOwnership()
@@ -181,6 +184,17 @@ class KeyboardProfileRepository(private val dao: KeyboardProfileDao) {
         return dao.updateWithKeys(rows.profile, rows.keys) == 1
     }
 }
+
+private const val SAVED_CUSTOM_KEYBOARD_NAME = "Saved custom keyboard layout"
+
+internal fun savedCustomKeyboardId(profileId: String): String =
+    java.util.UUID.nameUUIDFromBytes("terminal-spike:saved-custom-keyboard:$profileId".toByteArray(Charsets.UTF_8)).toString()
+
+internal fun KeyboardProfile.isSavedCustomKeyboardLayout(): Boolean =
+    name == SAVED_CUSTOM_KEYBOARD_NAME && java.util.UUID.fromString(id).version() == 3
+
+internal fun KeyboardProfile.asSavedCustomKeyboardLayout(): KeyboardProfile =
+    copy(id = savedCustomKeyboardId(id), name = SAVED_CUSTOM_KEYBOARD_NAME)
 
 sealed interface KnownHostCheck {
     data object UnknownEndpoint : KnownHostCheck

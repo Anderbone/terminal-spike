@@ -506,7 +506,9 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag("terminal_toggle_pinned_snippets").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Shift Left").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("$KeyboardPreviewKeyTestTagPrefix${0}")
+        val visible = visibleGeneralKeyboardActions()
+        val escapeIndex = visible.indexOf(KeyboardAction.ESCAPE)
+        composeRule.onNodeWithTag("$KeyboardPreviewKeyTestTagPrefix$escapeIndex")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithText("Replace Esc").assertIsDisplayed()
@@ -519,9 +521,7 @@ class SettingsScreenTest {
 
         composeRule.runOnIdle {
             val updated = requireNotNull(replacement)
-            assertEquals(KeyboardPresets.general.actions.size, updated.size)
-            assertEquals(KeyboardAction.F1, updated[0])
-            assertEquals(KeyboardPresets.general.actions.drop(1), updated.drop(1))
+            assertEquals(visible.toMutableList().apply { this[escapeIndex] = KeyboardAction.F1 }, updated)
         }
     }
 
@@ -555,12 +555,14 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Edit accessory keys").performClick()
 
         composeRule.onNodeWithTag(KeyboardEditorDeckTestTag).assertIsDisplayed()
-        KeyboardPresets.general.actions.indices.forEach { index ->
+        val visible = visibleGeneralKeyboardActions()
+        val escapeIndex = visible.indexOf(KeyboardAction.ESCAPE)
+        visible.indices.forEach { index ->
             composeRule.onNodeWithTag("$KeyboardEditorKeyTestTagPrefix$index").assertIsDisplayed()
         }
         composeRule.onNodeWithTag("$KeyboardEditorRowTestTagPrefix${0}").assertIsDisplayed()
         composeRule.onNodeWithTag("$KeyboardEditorRowTestTagPrefix${1}").assertIsDisplayed()
-        composeRule.onNodeWithTag("$KeyboardEditorKeyTestTagPrefix${0}")
+        composeRule.onNodeWithTag("$KeyboardEditorKeyTestTagPrefix$escapeIndex")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithText("Replace Esc").assertIsDisplayed()
@@ -571,10 +573,14 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Save").performClick()
         composeRule.runOnIdle {
             val saved = requireNotNull(savedActions)
-            assertEquals(KeyboardAction.F1, saved[0])
-            assertEquals(KeyboardPresets.general.actions.size, saved.size)
+            assertEquals(visible.toMutableList().apply { this[escapeIndex] = KeyboardAction.F1 }, saved)
         }
     }
+
+    private fun visibleGeneralKeyboardActions(): List<KeyboardDeckAction> =
+        com.yanjiyu.terminalspike.ui.editableAccessoryKeyboardActions(
+            requireNotNull(completeState().keyboardProfile?.toRuntimeAccessoryActionsOrNull()),
+        )
 
     @Test
     fun customThemeEditorPreviewsAndSavesAllPaletteFields() {

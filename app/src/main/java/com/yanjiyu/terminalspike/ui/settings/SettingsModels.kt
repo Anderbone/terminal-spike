@@ -213,6 +213,7 @@ internal data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
     val terminalProfile: TerminalProfile? = null,
     val keyboardProfile: KeyboardProfile? = null,
+    val hasSavedCustomKeyboard: Boolean = false,
     val importedFonts: List<ImportedTerminalFont> = emptyList(),
     val customTerminalThemes: List<CustomTerminalTheme> = emptyList(),
     val profilesLoading: Boolean = true,
@@ -447,8 +448,46 @@ internal object KeyboardPresets {
 
     val selectable = listOf(general, vim, minimal)
 
-    fun selectedId(profile: KeyboardProfile): String = selectable.firstOrNull { it.matches(profile) }?.id ?: "custom"
+    const val CUSTOM_ID = "custom"
+
+    fun selectedId(profile: KeyboardProfile): String = selectable.firstOrNull { it.matches(profile) }?.id ?: CUSTOM_ID
+
+    fun switchLayout(current: KeyboardProfile, presetId: String, savedCustom: KeyboardProfile?): KeyboardLayoutSwitch? {
+        if (presetId == CUSTOM_ID) {
+            return savedCustom?.let { saved ->
+                KeyboardLayoutSwitch(
+                    active = saved.copy(
+                        id = current.id,
+                        name = current.name,
+                        createdAtEpochMillis = current.createdAtEpochMillis,
+                        updatedAtEpochMillis = current.updatedAtEpochMillis,
+                    ),
+                )
+            }
+        }
+        val preset = selectable.firstOrNull { it.id == presetId } ?: return null
+        return KeyboardLayoutSwitch(
+            active = current.copy(
+                orderedActions = preset.actions,
+                layout = preset.layout,
+                modifierBehavior = preset.modifierBehavior,
+                hapticFeedbackEnabled = preset.hapticFeedbackEnabled,
+                keyRepeatEnabled = preset.keyRepeatEnabled,
+                inputMode = preset.inputMode,
+                tmuxPrefix = preset.tmuxPrefix,
+                defaultLayoutState = if (preset == general)
+                    com.yanjiyu.terminalspike.core.model.KeyboardDefaultInheritance.reset(current).defaultLayoutState
+                    else null,
+            ),
+            customToSave = current.takeIf { selectedId(it) == CUSTOM_ID },
+        )
+    }
 }
+
+internal data class KeyboardLayoutSwitch(
+    val active: KeyboardProfile,
+    val customToSave: KeyboardProfile? = null,
+)
 
 internal data class KeyboardDeckMigrationPlan(
     val shouldRecordCompletion: Boolean,

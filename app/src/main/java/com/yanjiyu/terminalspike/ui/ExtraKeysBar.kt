@@ -595,10 +595,8 @@ internal fun TerminalShortcutPreview(
     buttonColors: Map<String, String> = emptyMap(),
 ) {
     CompositionLocalProvider(LocalButtonColors provides buttonColors) {
-    fun sourceIndex(action: TerminalAccessoryAction): Int = actions.indexOfFirst {
-        it.stableId == action.stableId ||
-            (action.defaultDeckKeyOrNull() != null && it.defaultDeckKeyOrNull() == action.defaultDeckKeyOrNull())
-    }
+    val editableActions = remember(actions) { editableAccessoryKeyboardActions(actions) }
+    fun sourceIndex(action: TerminalAccessoryAction): Int = editableActions.indexOf(accessoryKeyboardAction(action))
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(106.dp)) {
             val columns = (terminalShortcutColumnCount(maxWidth.value) - 1).coerceAtLeast(1)
@@ -1193,7 +1191,7 @@ private fun ExtraKeyRow(
                     else R.string.terminal_show_pinned_snippets,
                 )
                 ExtraKeyButton(
-                    modifier = keyModifier(cell).weight(1f).testTag("terminal_toggle_pinned_snippets"),
+                    modifier = Modifier.testTag("terminal_toggle_pinned_snippets").then(keyModifier(cell)).weight(1f),
                     label = description,
                     description = description,
                     customBackground = LocalButtonColors.current[cell.stableId]?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() },

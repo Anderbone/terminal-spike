@@ -452,6 +452,27 @@ class SettingsModelsTest {
     }
 
     @Test
+    fun customKeyboardSurvivesSwitchingBetweenAllBuiltInPresets() {
+        val custom = keyboardProfile(listOf(KeyboardAction.F1, KeyboardAction.SNIPPETS, KeyboardAction.ENTER))
+            .copy(hapticFeedbackEnabled = true, keyRepeatEnabled = false, tmuxPrefix = "C-a")
+        val leaveCustom = requireNotNull(KeyboardPresets.switchLayout(custom, KeyboardPresets.general.id, null))
+        assertEquals(custom, leaveCustom.customToSave)
+
+        var active = leaveCustom.active
+        for (preset in KeyboardPresets.selectable) {
+            val change = requireNotNull(KeyboardPresets.switchLayout(active, preset.id, custom))
+            assertEquals(null, change.customToSave)
+            assertEquals(preset.id, KeyboardPresets.selectedId(change.active))
+            active = change.active
+        }
+
+        val restore = requireNotNull(KeyboardPresets.switchLayout(active, KeyboardPresets.CUSTOM_ID, custom))
+        assertEquals(custom, restore.active)
+        assertEquals(null, restore.customToSave)
+        assertEquals(null, KeyboardPresets.switchLayout(active, KeyboardPresets.CUSTOM_ID, null))
+    }
+
+    @Test
     fun persistedGlobalSettingsMapToAppearanceAndPrivacyPreferences() {
         val settings = AppSettingsSerializer.defaultValue.toBuilder()
             .setThemeMode(AppSettings.ThemeMode.THEME_MODE_DARK)
