@@ -33,6 +33,7 @@ class ReleaseAppUpdateSmokeTest(unittest.TestCase):
         )
         self.bin = self.root / "fake tools"
         self.bin.mkdir()
+        self.write_tool(self.bin / "java", ":\n")
         self.log = self.root / "commands.log"
         self.initial_apk = self.root / "initial app.apk"
         self.update_apk = self.root / "update app.apk"
@@ -88,7 +89,7 @@ printf "package: name='%s' versionCode='%s' versionName='test'\n" "$package" "$v
                 "PATH": f"{self.bin}:{self.env['PATH']}",
                 "FAKE_COMMAND_LOG": str(self.log),
                 "FAKE_SERIAL": self.serial,
-                "JAVA_HOME": "/home/jiyu/.cache/terminal-spike-tools/jdk",
+                "JAVA_HOME": "",
                 "TMPDIR": str(self.root),
             }
         )
