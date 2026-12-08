@@ -52,11 +52,11 @@ jobs:
           cache-provider: basic
           cache-disabled: true
 
-      - name: Install Android platform
+      - name: Install Android platform and native build tools
         run: >-
           python3 scripts/install-android-sdk.py
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          "platforms;android-37.0"
+          "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1"
 
       - name: Test, lint, and build with the shared local command
         run: scripts/verify-android.sh build
