@@ -10,11 +10,15 @@ The main application is GPL-3.0-or-later under [ADR-005](../docs/ADR-005-BUNDLED
   JDK 25 daemon JVM).
 - Android SDK platform 37 and build tools selected by AGP 9.3.1.
 - Android NDK r29, exact Gradle revision `29.0.14206865`.
-- Host CMake 3.22 or newer, GNU Make, Bash, tar, sha256sum and a POSIX host C/C++ compiler. CMake and
-  the host compiler build the pinned `protoc`; they do not enter the APK.
+- Android SDK CMake `3.22.1`, GNU Make, Bash, tar, sha256sum and a POSIX host C/C++ compiler.
 
-Install the NDK side-by-side under the Android SDK. Do not put its absolute path in Git. The native
-build locates it from the SDK selected by Gradle and rejects any other NDK revision.
+Install the NDK and CMake side by side under the Android SDK.
+
+```bash
+sdkmanager 'ndk;29.0.14206865' 'cmake;3.22.1'
+```
+
+The native build uses the tools from the SDK selected by Gradle.
 
 ## Source verification and build
 

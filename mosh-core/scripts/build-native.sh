@@ -17,6 +17,8 @@ output_dir=$3
 ndk_revision=29.0.14206865
 ndk_dir="$sdk_dir/ndk/$ndk_revision"
 toolchain="$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64"
+cmake_revision=3.22.1
+cmake_bin="$sdk_dir/cmake/$cmake_revision/bin/cmake"
 api_level=26
 
 if [[ ! -f "$ndk_dir/source.properties" ]] ||
@@ -26,6 +28,11 @@ if [[ ! -f "$ndk_dir/source.properties" ]] ||
 fi
 if [[ ! -x "$toolchain/bin/llvm-readelf" ]]; then
     echo "Pinned NDK LLVM tools are unavailable." >&2
+    exit 1
+fi
+
+if [[ ! -x "$cmake_bin" ]]; then
+    echo "Android SDK CMake $cmake_revision is required. Install it with sdkmanager 'cmake;$cmake_revision'." >&2
     exit 1
 fi
 
@@ -88,7 +95,7 @@ build_abi() {
         make --silent install-headers install-static
     )
 
-    cmake \
+    "$cmake_bin" \
         -S "$source_dir/protobuf-21.12" \
         -B "$protobuf_build" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk_dir/build/cmake/android.toolchain.cmake" \
@@ -105,9 +112,9 @@ build_abi() {
         -Dprotobuf_BUILD_SHARED_LIBS=OFF \
         -Dprotobuf_WITH_ZLIB=OFF \
         -Dprotobuf_INSTALL=OFF
-    cmake --build "$protobuf_build" --target libprotobuf-lite --parallel "$jobs"
+    "$cmake_bin" --build "$protobuf_build" --target libprotobuf-lite --parallel "$jobs"
 
-    cmake \
+    "$cmake_bin" \
         -S "$extension_dir/src/main/cpp" \
         -B "$native_build" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk_dir/build/cmake/android.toolchain.cmake" \
@@ -120,7 +127,7 @@ build_abi() {
         -DNETTLE_LIBRARY="$nettle_install/lib/libnettle.a" \
         -DPROTOBUF_INCLUDE_DIR="$source_dir/protobuf-21.12/src" \
         -DPROTOBUF_LITE_LIBRARY="$protobuf_build/libprotobuf-lite.a"
-    cmake --build "$native_build" --target mosh_extension --parallel "$jobs"
+    "$cmake_bin" --build "$native_build" --target mosh_extension --parallel "$jobs"
 
     "$toolchain/bin/llvm-readelf" -h "$native_library" | grep -F "$expected_machine" >/dev/null
     while IFS= read -r alignment; do
