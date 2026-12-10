@@ -10,6 +10,9 @@ credential is uploaded to GitHub and no other repository is watched.
 ## Lifecycle
 
 1. A completed, failed `Android CI` push run must match the current `main` commit.
+   If a cancelled sibling job makes the run report `cancelled`, the controller
+   still considers it when that attempt has a completed failed job and retained
+   API 26/35 instrumentation failures.
 2. The controller creates an isolated worktree and `codex/ci-fix-<run-id>` branch,
    downloads report artifacts and failed-job logs, and starts a bounded Claude session.
 3. The controller reproduces affected API 26/35 test classes on the host using retained

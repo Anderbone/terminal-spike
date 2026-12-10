@@ -196,6 +196,24 @@ class CiAutofixTest(unittest.TestCase):
         self.assertFalse(MODULE.eligible(dict(run, status="in_progress")))
         self.assertNotEqual(MODULE.run_key(run), MODULE.run_key(dict(run, run_attempt=2)))
 
+    def test_cancelled_sibling_does_not_hide_failed_runtime_cases(self):
+        run = dict(self.run_record(), conclusion="cancelled", run_attempt=2)
+        with tempfile.TemporaryDirectory() as temporary:
+            loop = MODULE.Loop(Path(temporary), Path(temporary))
+            failed = {"status": "completed", "conclusion": "failure"}
+            cancelled = {"status": "completed", "conclusion": "cancelled"}
+            with patch.object(loop, "api", return_value={"jobs": [cancelled, failed]}) as api, \
+                    patch.object(loop, "runtime_failure_plan", return_value={"26": ["com.yanjiyu.terminalspike.ExampleTest"]}) as plan:
+                self.assertTrue(loop.repairable(run))
+                api.assert_called_once_with("actions/runs/10/attempts/2/jobs?per_page=100")
+                plan.assert_called_once_with({"origin_run": 10, "evidence_attempt": 2})
+                plan.return_value = {}
+                self.assertFalse(loop.repairable(run))
+                plan.reset_mock()
+                api.return_value = {"jobs": [cancelled]}
+                self.assertFalse(loop.repairable(run))
+                plan.assert_not_called()
+
     def test_fork_and_nonrepair_prs_are_rejected(self):
         branch = MODULE.PREFIX + "10"
         pr = {"state": "open", "base": {"ref": "main"},
