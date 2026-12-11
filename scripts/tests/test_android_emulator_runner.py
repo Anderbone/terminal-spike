@@ -93,6 +93,11 @@ case "$*" in
   *"emu avd name") printf '%s\nOK\n' "${FAKE_AVD:-$(cat "$FAKE_STATE_DIR/avd")}" ;;
   *"emu kill") [[ "${FAKE_STUCK_SHUTDOWN:-0}" != "1" ]] || sleep 300 ;;
   *"shell pm path android") [[ "${FAKE_PM_READY:-1}" == "1" ]] && printf 'package:/system/framework/framework-res.apk\n' ;;
+  *"shell am get-config; cmd overlay list")
+    count=$(( $(cat "$FAKE_STATE_DIR/config-samples" 2>/dev/null || echo 0) + 1 ))
+    printf '%s\n' "$count" >"$FAKE_STATE_DIR/config-samples"
+    if (( count <= ${FAKE_CONFIG_CHANGES:-0} )); then printf 'config: changing-%s\n' "$count"; else printf 'config: settled\n'; fi
+    ;;
   *" install "*) [[ "${FAKE_INSTALL_FAIL:-0}" != "1" ]] ;;
   *"logcat -c") [[ "${FAKE_LOGCAT_CLEAR_FAIL:-0}" != "1" ]] ;;
   *"shell am instrument"*"terminalSpikeBackupCleanInstallStage export"*)
@@ -146,6 +151,7 @@ esac
                 "TMPDIR": str(self.tmp),
                 "TERMINAL_SPIKE_EMULATOR_BOOT_ATTEMPTS": "1",
                 "TERMINAL_SPIKE_EMULATOR_BOOT_POLL_SECONDS": "0",
+                "TERMINAL_SPIKE_SETTLE_POLL_SECONDS": "0",
                 "TERMINAL_SPIKE_INSTRUMENTATION_TIMEOUT_SECONDS": "5",
             }
         )
@@ -313,6 +319,31 @@ esac
         self.assertTrue((self.output / "TEST-api35-full.xml").is_file())
         self.assertNotIn("192.168.1.2", (self.output / "logcat-api35-full.txt").read_text())
         self.assertEqual([], list(self.tmp.glob("terminal-spike-avd.*")))
+
+    def test_instrumentation_waits_for_post_boot_configuration_to_settle(self) -> None:
+        env = self.env.copy()
+        env["FAKE_CONFIG_CHANGES"] = "4"
+        result = self.run_runner("--api", "33", "--suite", "boundary", env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("did not settle", result.stderr)
+        commands = self.commands()
+        samples = [index for index, line in enumerate(commands) if "am get-config; cmd overlay list" in line]
+        installs = [index for index, line in enumerate(commands) if " install " in f" {line} "]
+        instrumentation = [index for index, line in enumerate(commands) if "ShellMain am instrument" in line]
+        # Four changing samples, then three identical ones.
+        self.assertEqual(7, len(samples))
+        self.assertLess(max(installs), min(samples))
+        self.assertLess(max(samples), min(instrumentation))
+
+    def test_unsettled_configuration_is_bounded_and_still_runs_tests(self) -> None:
+        env = self.env.copy()
+        env["FAKE_CONFIG_CHANGES"] = "1000"
+        env["TERMINAL_SPIKE_SETTLE_ATTEMPTS"] = "5"
+        result = self.run_runner("--api", "26", "--suite", "boundary", env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("did not settle", result.stderr)
+        self.assertEqual(5, sum("am get-config; cmd overlay list" in line for line in self.commands()))
+        self.assertTrue(any("ShellMain am instrument" in line for line in self.commands()))
 
     def test_stuck_adb_and_emulator_shutdown_are_bounded_after_success(self) -> None:
         self.write_tool(

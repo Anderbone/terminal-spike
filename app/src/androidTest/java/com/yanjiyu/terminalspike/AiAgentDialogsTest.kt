@@ -3,6 +3,7 @@ package com.yanjiyu.terminalspike
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -53,12 +54,17 @@ class AiAgentDialogsTest {
         }
         composeRule.onNodeWithText("Codex").assertIsDisplayed()
         composeRule.onNodeWithText("codex --yolo").assertIsDisplayed()
+        // API 26–27 focus the expanded agent's model field when the dialog window gains focus, and
+        // the IME then moves the dialog after Compose idles. Let it settle before resolving taps.
+        awaitPickerSettled()
         composeRule.onNodeWithTag("ai_agent_model_menu").performClick()
         composeRule.onNodeWithTag("ai_agent_model_option_gpt-6.1-sol").performClick()
         composeRule.onNodeWithTag("ai_agent_effort_menu").performClick()
         composeRule.onNodeWithTag("ai_agent_effort_option_high").performClick()
         composeRule.onNodeWithTag("ai_agent_picker_default").performScrollTo().performClick()
         composeRule.onNodeWithTag("ai_agent_run_claude").performScrollTo().performClick()
+        // Collapsing the focused Codex field hides the IME and resizes the dialog again.
+        awaitPickerSettled()
         composeRule.onNodeWithTag("ai_agent_model_menu").performScrollTo().performClick()
         composeRule.onNodeWithTag("ai_agent_model_option_haiku").performClick()
         composeRule.onNodeWithTag("ai_agent_effort_menu").performClick()
@@ -90,9 +96,13 @@ class AiAgentDialogsTest {
         composeRule.onNodeWithText("Launch").assertDoesNotExist()
         composeRule.onNodeWithText("codex --yolo --model 'gpt-6.1-sol' -c 'model_reasoning_effort=\"high\"'")
             .assertIsDisplayed()
+        // The reopened dialog gets the same window-focus IME move as the first one.
+        awaitPickerSettled()
         composeRule.onNodeWithText("Edit AI Agents").performClick()
         composeRule.runOnIdle { assertEquals(1, edits) }
     }
+
+    private fun awaitPickerSettled() = composeRule.awaitBoundsSettled(hasTestTag("ai_agent_picker"))
 
     @Test
     fun runListRunsTheChosenAgentOrOpensSettings() {

@@ -51,6 +51,7 @@ import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import com.yanjiyu.terminalspike.TerminalSpikeComponentTestActivity
 import com.yanjiyu.terminalspike.IsolatedPreferencesRule
+import com.yanjiyu.terminalspike.awaitBoundsSettled
 import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.SnippetTapAction
 import com.yanjiyu.terminalspike.core.model.SshKeyOrigin
@@ -244,7 +245,11 @@ class ConnectionsScreenTest {
 
         composeRule.onNodeWithContentDescription("Host actions for Production").performClick()
         composeRule.onNodeWithText("Edit").performClick()
+        // API 26–27 focus the editor's first field when its window gains focus; the IME then
+        // moves the dialog after Compose idles. Closing the editor hides it again.
+        composeRule.awaitBoundsSettled(hasTestTag(HostEditorDeleteTestTag))
         composeRule.onNodeWithTag(HostEditorDeleteTestTag).performClick()
+        composeRule.awaitBoundsSettled(hasTestTag(HostEditorConfirmDeleteTestTag))
         composeRule.onNodeWithText("Delete Production?").assertIsDisplayed()
         composeRule.runOnIdle { assertNull(deletedId) }
         composeRule.onNodeWithTag(HostEditorConfirmDeleteTestTag).performClick()

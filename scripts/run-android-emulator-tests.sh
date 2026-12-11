@@ -312,6 +312,32 @@ if ((api >= 30)); then
 fi
 install_apk "$orchestrator_apk" "${install_options[@]}"
 install_apk "$test_services_apk" "${install_options[@]}"
+# sys.boot_completed precedes late system configuration: API 33 images enable an exclusive
+# framework overlay a few seconds after boot, relaunching every activity and discarding a
+# Compose test's setContent. Start instrumentation only after the global configuration and
+# overlay state have stayed identical for several consecutive samples.
+settle_required="${TERMINAL_SPIKE_SETTLE_STABLE_SAMPLES:-3}"
+settle_stable=0
+settle_previous=""
+system_settled=false
+for ((attempt = 1; attempt <= ${TERMINAL_SPIKE_SETTLE_ATTEMPTS:-45}; attempt++)); do
+    settle_current="$(timeout --kill-after=1 10 "$adb_bin" -s "$serial" shell \
+        'am get-config; cmd overlay list' 2>/dev/null | tr -d '\r' || true)"
+    if [[ -n "$settle_current" && "$settle_current" == "$settle_previous" ]]; then
+        settle_stable=$((settle_stable + 1))
+    else
+        settle_stable=1
+    fi
+    settle_previous="$settle_current"
+    if ((settle_stable >= settle_required)); then
+        system_settled=true
+        break
+    fi
+    sleep "${TERMINAL_SPIKE_SETTLE_POLL_SECONDS:-2}"
+done
+if [[ "$system_settled" != true ]]; then
+    echo "Emulator configuration did not settle before instrumentation; continuing." >&2
+fi
 # Some old system images reject clearing one or more log buffers. This AVD was just created with
 # -wipe-data, so a clear failure is harmless and must not suppress the runtime tests themselves.
 "$adb_bin" -s "$serial" logcat -c >/dev/null 2>&1 || true

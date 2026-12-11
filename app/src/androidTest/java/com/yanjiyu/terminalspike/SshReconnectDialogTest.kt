@@ -6,6 +6,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import com.yanjiyu.terminalspike.awaitBoundsSettled
 import com.yanjiyu.terminalspike.core.model.ConnectionProtocol
 import com.yanjiyu.terminalspike.core.model.MoshFallbackPolicy
 import com.yanjiyu.terminalspike.core.model.MoshPortRange
@@ -409,7 +411,9 @@ class SshReconnectDialogTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        // API 26–27 focus the dialog's first text field when its window gains focus; the IME then
+        // moves the dialog after Compose idles, so taps resolved before that move are lost.
+        composeRule.awaitBoundsSettled(hasText("Cancel"))
     }
 }
 
