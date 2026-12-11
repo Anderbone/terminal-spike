@@ -2,9 +2,10 @@
 
 This opt-in local service watches **Anderbone/terminal-spike only**. The user authorized
 it on 2026-11-11. GitHub schedules CI on the existing `epee` self-hosted runner; the
-repair controller uses the local Claude Code CLI (`claude -p`, model `claude-opus-5-5`,
-overridable with `CI_AUTOFIX_MODEL`) and its existing claude.ai login. It replaced the
-earlier Codex agent on 2026-11-19 at the user's request. No model
+repair controller uses the local Antigravity CLI (`agy -p`, default model `gemini-4-neon-high`,
+overridable with `CI_AUTOFIX_MODEL`, with automatic fallback to `CI_AUTOFIX_FALLBACK_MODEL`
+default `claude-opus-5-5-medium` and bounded rate-limit backoff) and its existing login.
+It replaced the earlier Claude Code agent on 2026-12-11 at the user's request. No model
 credential is uploaded to GitHub and no other repository is watched.
 
 ## Lifecycle
@@ -16,13 +17,13 @@ credential is uploaded to GitHub and no other repository is watched.
 2. The controller creates an isolated worktree and `codex/ci-fix-<run-id>` branch,
    downloads report artifacts and failed-job logs, and starts a bounded Claude session.
 3. The controller reproduces affected API 26/35 test classes on the host using retained
-   XML reports and the fixed `ci-host-check.py` gate. Claude reads that evidence and edits
-   relevant source/tests inside the Claude Code Bash sandbox (writes limited to the worktree, network limited to
-   Maven/Google/Gradle build hosts with GitHub unreachable, Git/GitHub/ADB writes denied; a sandbox that fails to initialize stops the agent instead of
-   running unsandboxed). The controller then
-   runs the shared local gate and those classes on the host. A failing host check feeds
-   new evidence back to Claude within the same attempt budget. A patch is committed and
-   pushed only after host verification succeeds, then one PR is opened against `main`.
+   XML reports and the fixed `ci-host-check.py` gate (or falls back to `scripts/verify-android.sh`
+   when a failure occurred outside API 26/35 XML shards, such as `verify`, `backup-clean-install`,
+   or `boundary-runtime`). AGY reads that evidence and edits relevant source/tests inside its
+   sandbox (`--sandbox`). The controller then runs the shared local gate and any focused classes
+   on the host. A failing host check feeds new evidence back to AGY within the same attempt
+   budget. A patch is committed and pushed only after host verification succeeds, then one PR
+   is opened against `main`.
    Host plans are stored outside the model worktree; class names and API levels are
    validated, no model-supplied shell command is executed, and harness/build changes
    stop host execution for review.

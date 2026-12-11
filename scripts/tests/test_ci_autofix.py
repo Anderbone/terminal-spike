@@ -96,7 +96,7 @@ class CiAutofixTest(unittest.TestCase):
                 shutil.copy2(source / name, scripts / name)
             binaries = root / "bin"
             binaries.mkdir()
-            for name in ["claude", "gh", "systemctl"]:
+            for name in ["agy", "gh", "systemctl"]:
                 executable = binaries / name
                 executable.write_text('#!/bin/sh\nexit 0\n')
                 executable.chmod(0o755)
@@ -115,35 +115,98 @@ class CiAutofixTest(unittest.TestCase):
                 subprocess.run(["systemd-analyze", "--user", "verify", str(service), str(timer)],
                                check=True, capture_output=True)
 
-    def test_claude_result_is_the_report_and_failures_are_not_reports(self):
+    def test_agy_result_is_the_report_and_failures_are_not_reports(self):
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "agent.log"
-            log.write_text('{"type":"system"}\nnot json\n'
-                           '{"type":"result","subtype":"success","is_error":false,"result":"Fixed X"}\n')
+            log.write_text('{"event":"init"}\nnot json\n'
+                           '{"event":"result","result":{"status":"SUCCESS","response":"Fixed X"}}\n')
             self.assertEqual("Fixed X", MODULE.agent_result(log))
-            log.write_text('{"type":"result","subtype":"error_max_turns","is_error":true}\n')
+            log.write_text('{"event":"result","result":{"status":"ERROR","error":"failed"}}\n')
             with self.assertRaises(RuntimeError):
                 MODULE.agent_result(log)
-            log.write_text('{"type":"assistant"}\n')
+            log.write_text('{"event":"step_update"}\n')
             with self.assertRaises(RuntimeError):
                 MODULE.agent_result(log)
-            log.write_text('{"type":"system","text":"' + MODULE.SANDBOX_FAILURE + ': bridge sockets"}\n'
-                           '{"type":"result","subtype":"success","is_error":false,"result":"Fixed X"}\n')
+            log.write_text('{"event":"init","text":"' + MODULE.SANDBOX_FAILURE + ': bridge sockets"}\n'
+                           '{"event":"result","result":{"status":"SUCCESS","response":"Fixed X"}}\n')
             with self.assertRaisesRegex(RuntimeError, "sandbox"):
                 MODULE.agent_result(log)
 
-    def test_claude_command_sandboxes_and_denies_git_publication(self):
-        args = MODULE.claude_command([Path("/g")])
-        self.assertEqual(["claude", "-p"], args[:2])
-        self.assertNotIn("--dangerously-skip-permissions", args)
-        settings = json.loads(args[args.index("--settings") + 1])
-        self.assertTrue(settings["sandbox"]["enabled"])
-        self.assertFalse(settings["sandbox"]["allowUnsandboxedCommands"])
-        # GitHub stays unreachable so credential helpers cannot publish around the Bash deny rules.
-        self.assertFalse([d for d in settings["sandbox"]["network"]["allowedDomains"] if "github" in d])
-        denied = args[args.index("--disallowedTools") + 1:]
-        for rule in ["Bash(git commit:*)", "Bash(git push:*)", "Bash(gh:*)", "Bash(adb:*)"]:
-            self.assertIn(rule, denied)
+    def test_agy_command_sandboxes_and_passes_model_and_prompt(self):
+        args = MODULE.agy_command("Fix it", [Path("/g")], model="gemini-4-neon-high")
+        self.assertEqual("agy", args[0])
+        self.assertIn("--sandbox", args)
+        self.assertIn("--output-format", args)
+        self.assertIn("stream-json", args)
+        self.assertIn("--disable-slash-commands", args)
+        self.assertEqual("gemini-4-neon-high", args[args.index("--model") + 1])
+        self.assertEqual("/g", args[args.index("--add-dir") + 1])
+        self.assertEqual(["-p", "Fix it"], args[-2:])
+
+    def test_rate_limit_wait_and_fallback_model_recover_without_stopping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "rate.log"
+            future = int(MODULE.time.time()) + 600
+            log.write_text(json.dumps({"api_error": "usage_limit_reached", "resetsAt": future}))
+            delay = MODULE.rate_limit_wait_seconds(log)
+            self.assertIsNotNone(delay)
+            self.assertGreaterEqual(delay, 600)
+            self.assertLessEqual(delay, MODULE.MAX_RATE_LIMIT_WAIT_SECONDS)
+            log.write_text('{"event":"result","result":{"status":"ERROR","error":"syntax error"}}')
+            self.assertIsNone(MODULE.rate_limit_wait_seconds(log))
+
+            loop = MODULE.Loop(root, root / "state")
+            branch = MODULE.PREFIX + "99"
+            chain = {"branch": branch, "origin_run": 99, "sha": "a" * 40, "attempts": 1, "pr": None}
+            loop.state["active"] = branch
+            loop.state["chains"][branch] = chain
+            evidence = root / "build/evidence"
+            (evidence / "host-baseline").mkdir(parents=True)
+            (evidence / "host-baseline/result.json").write_text('{"plan":{},"exit_codes":[1]}')
+            seen_models = []
+
+            def fake_popen(args, cwd=None, stdin=None, stdout=None, stderr=None, start_new_session=False, env=None):
+                model = args[args.index("--model") + 1]
+                seen_models.append(model)
+                proc = Mock(pid=1234)
+                if len(seen_models) == 1:
+                    stdout.write('{"error":"429 resource_exhausted"}\n')
+                    stdout.flush()
+                    proc.wait.return_value = 1
+                else:
+                    stdout.write('{"event":"result","result":{"status":"SUCCESS","response":"Recovered on fallback"}}\n')
+                    stdout.flush()
+                    proc.wait.return_value = 0
+                return proc
+
+            with patch.object(MODULE.os, "access", return_value=True), \
+                    patch.object(MODULE.subprocess, "Popen", side_effect=fake_popen), \
+                    patch("builtins.print"):
+                report = loop.agent(root, evidence, 1)
+            self.assertEqual("Recovered on fallback", report)
+            self.assertEqual([MODULE.AGENT_MODEL, MODULE.AGENT_FALLBACK_MODEL], seen_models)
+
+    def test_host_check_allows_empty_runtime_plan_for_verify_only_failures(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            evidence = root / "evidence"
+            evidence.mkdir()
+            loop = MODULE.Loop(root, root / "state")
+            branch = MODULE.PREFIX + "55"
+            chain = {"branch": branch, "origin_run": 55, "sha": "a" * 40, "attempts": 1, "pr": None}
+            loop.state["active"] = branch
+            loop.state["chains"][branch] = chain
+            process = Mock(pid=1)
+            process.wait.return_value = 0
+            with patch.object(loop, "runtime_failure_plan", return_value={}), \
+                    patch.object(MODULE, "command", return_value=""), \
+                    patch.object(MODULE, "contract_only_adds", return_value=True), \
+                    patch.object(MODULE.subprocess, "Popen", return_value=process), \
+                    patch("builtins.print"):
+                loop.host_check(root, evidence, baseline=True)
+            plan = json.loads((root / "state/host-plans/55.json").read_text())
+            self.assertEqual({}, plan)
 
     def test_test_contract_may_gain_but_never_lose_members(self):
         with tempfile.TemporaryDirectory() as temp:

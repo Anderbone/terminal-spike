@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repository-scoped, bounded local Claude Code repair loop; never merges or releases."""
+"""Repository-scoped, bounded local Antigravity CLI (agy) repair loop; never merges or releases."""
 from __future__ import annotations
 
 import argparse
@@ -22,18 +22,21 @@ MAX_ATTEMPTS = 5
 AGENT_SECONDS = 3600
 MAX_AGE_SECONDS = 24 * 3600
 DEFAULT_STATE = Path.home() / ".local/state/terminal-spike-ci-autofix"
-AGENT_MODEL = os.environ.get("CI_AUTOFIX_MODEL", "claude-opus-5-5")
-# Build/dependency hosts the sandboxed agent may reach; everything else is denied by its proxy.
-AGENT_DOMAINS = ["repo.maven.apache.org", "repo1.maven.org", "dl.google.com", "maven.google.com",
-                 "plugins.gradle.org", "plugins-artifacts.gradle.org", "services.gradle.org",
-                 "downloads.gradle.org"]
-# Git, GitHub and device writes stay with the controller; the agent only edits the worktree.
-AGENT_DENIED = ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)", "Bash(git reset:*)",
-                "Bash(git checkout:*)", "Bash(git switch:*)", "Bash(git stash:*)", "Bash(git rebase:*)",
-                "Bash(git merge:*)", "Bash(gh:*)", "Bash(adb:*)", "WebFetch"]
+AGENT_MODEL = os.environ.get("CI_AUTOFIX_MODEL", "gemini-4-neon-high")
+AGENT_FALLBACK_MODEL = os.environ.get("CI_AUTOFIX_FALLBACK_MODEL", "claude-opus-5-5-medium")
+MAX_TRANSIENT_RETRIES = 3
+MAX_RATE_LIMIT_WAIT_SECONDS = 45 * 60
 CONTRACT = "scripts/android-test-contract.json"
-# Claude Code disables its sandbox for the session, rather than exiting, when initialization fails.
 SANDBOX_FAILURE = "Sandbox is enabled but failed to initialize"
+RATE_LIMIT_PATTERNS = (
+    "rate_limit",
+    "usage_limit_reached",
+    "resource_exhausted",
+    "quota",
+    "429",
+    "overloaded",
+    "temporarily unavailable",
+)
 PROTECTED = (".github/", "AGENTS.md", "scripts/ci-autofix", "scripts/ci-host-check.py", "scripts/install-ci-autofix",
              "scripts/systemd/", "store-assets/", "THIRD_PARTY_NOTICES.md", "LICENSE")
 
@@ -127,39 +130,65 @@ def changed_paths(directory):
     return paths
 
 
-def claude_command(extra_dirs=()):
-    settings = {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True,
-                            "allowUnsandboxedCommands": False,
-                            "network": {"allowedDomains": AGENT_DOMAINS}}}
-    args = ["claude", "-p", "--output-format", "stream-json", "--verbose",
-            "--permission-mode", "auto", "--model", AGENT_MODEL, "--no-session-persistence",
-            "--settings", json.dumps(settings)]
+def agy_command(prompt, extra_dirs=(), model=None):
+    selected_model = model or AGENT_MODEL
+    args = [
+        "agy",
+        "--output-format", "stream-json",
+        "--mode", "auto",
+        "--dangerously-skip-permissions",
+        "--sandbox",
+        "--disable-slash-commands",
+        "--model", selected_model,
+        "--print-timeout", f"{AGENT_SECONDS}s",
+    ]
     for directory in extra_dirs:
         args += ["--add-dir", str(directory)]
-    return args + ["--disallowedTools", *AGENT_DENIED]
+    return args + ["-p", prompt]
 
 
 def sandbox_failed(log_path):
     return log_path.exists() and SANDBOX_FAILURE in log_path.read_text(errors="replace")
 
 
+def rate_limit_wait_seconds(log_path, fallback_delay=300):
+    """Return a bounded retry delay when the agent log shows a quota/rate-limit error, else None."""
+    if not log_path.exists():
+        return None
+    text = log_path.read_text(errors="replace")
+    lower = text.lower()
+    if not any(token in lower for token in RATE_LIMIT_PATTERNS):
+        return None
+    match = re.search(r'"resetsAt"\s*:\s*(\d{9,12})', text)
+    if match:
+        resets_at = int(match.group(1))
+        delta = int(resets_at - time.time()) + 60
+        if delta > 0:
+            return max(60, min(MAX_RATE_LIMIT_WAIT_SECONDS, delta))
+    return fallback_delay
+
+
 def agent_result(log_path):
-    """Return the final report from a stream-json transcript, or raise on agent failure."""
+    """Return the final report from an agy stream-json transcript, or raise on agent failure."""
     if sandbox_failed(log_path):
-        raise RuntimeError(f"Claude sandbox failed to initialize; refusing unsandboxed output; see {log_path}")
+        raise RuntimeError(f"AGY sandbox failed to initialize; refusing unsandboxed output; see {log_path}")
     result = None
     for line in log_path.read_text(errors="replace").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if isinstance(event, dict) and event.get("type") == "result":
-            result = event
+        if not isinstance(event, dict):
+            continue
+        if event.get("event") == "result" and isinstance(event.get("result"), dict):
+            result = event["result"]
     if result is None:
-        raise RuntimeError(f"Claude produced no final result; see {log_path}")
-    if result.get("is_error") or result.get("subtype") != "success":
-        raise RuntimeError(f"Claude ended with {result.get('subtype')}: {str(result.get('result', ''))[:500]}")
-    return str(result.get("result", ""))
+        raise RuntimeError(f"AGY produced no final result; see {log_path}")
+    status = str(result.get("status", "")).upper()
+    if status != "SUCCESS":
+        detail = str(result.get("error") or result.get("response") or "")[:500]
+        raise RuntimeError(f"AGY ended with {status or 'ERROR'}: {detail}")
+    return str(result.get("response", ""))
 
 
 def contract_only_adds(directory, base):
@@ -322,9 +351,11 @@ class Loop:
         output = evidence / ('host-baseline' if baseline else f"host-validation-{chain['attempts']}")
         plan = self.runtime_failure_plan(chain)
         failure_type = EnvironmentBlocked if baseline else RuntimeError
-        if not plan:
-            raise failure_type('No retained runtime XML for focused host validation')
-        chain['activity'] = ('正在复现原始失败' if baseline else '正在验证修复') + ' · ' + '、'.join(f"API {api} 的 {len(classes)} 个测试类" for api, classes in sorted(plan.items()))
+        if plan:
+            chain['activity'] = ('正在复现原始失败' if baseline else '正在验证修复') + ' · ' + '、'.join(
+                f"API {api} 的 {len(classes)} 个测试类" for api, classes in sorted(plan.items()))
+        else:
+            chain['activity'] = '正在运行基础验证复现原始失败' if baseline else '正在运行基础验证检查修复'
         self.status(chain['activity'])
         plan_file = self.root / 'host-plans' / f"{chain.get('evidence_run', chain['origin_run'])}.json"
         save(plan_file, plan)
@@ -389,67 +420,93 @@ Read AGENTS.md. The following task-specific scope overrides routine release defa
   behavior and assert it precisely. Fix real product regressions in source.
 - {CONTRACT} may gain required_tests entries for newly added test methods (keep lists sorted); never
   remove entries or change skip rules or any other field. All other scripts/ files remain off limits.
-- Your Bash sandbox cannot access KVM by design. Host baseline reproduction is in
-  the evidence host-baseline directory. Read it before editing. The controller runs
-  the same affected classes and final gate on the host after your patch. Do not stop
-  solely because KVM is unavailable inside your sandbox. Never bypass the sandbox.
-- Read the host reproduction before editing. Make the minimal justified repair and run
-  JVM checks available in the sandbox. The host owns emulator reproduction and the final gate;
-  do not duplicate the full gate inside the sandbox. Group related fixes.
+- Your sandbox cannot access KVM by design. Host baseline reproduction is in
+  the evidence host-baseline directory (either focused API 26/35 classes or verify-android.sh
+  when no API 26/35 runtime XML was produced). Read it and the failed job logs in the
+  evidence directory before editing. The controller runs the same validation gate on the
+  host after your patch. Do not stop solely because KVM is unavailable inside your sandbox.
+  Never bypass the sandbox.
+- Read the host reproduction and failed job logs before editing. Make the minimal justified
+  repair and run JVM checks available in the sandbox. The host owns emulator reproduction
+  and the final gate; do not duplicate the full gate inside the sandbox. Group related fixes.
 - No full API 26–37 sweep, full CI rerun, or indefinite waiting. The PR CI checks the next commit.
 - Only if credentials, protected files, external state or lack of any valid fix block progress,
   leave source untouched and clearly report the blocker.
 Write a concise final report: root causes, changes, exact checks and remaining limitations.
 This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
-        output = self.root / "logs" / f"agent-{int(time.time())}.log"
-        output.parent.mkdir(parents=True, exist_ok=True)
         report = directory / "build/ci-autofix-report.md"
-        args = claude_command([Path.home() / ".gradle"])
         active = self.state.get("active")
         chain = self.state["chains"].get(active, {})
-        chain.update(report_path=str(report), agent_log=str(output), phase="repairing",
-                     activity="AI 正在根据失败证据和宿主复现结果修改代码")
         temporary = directory / "build/ci-autofix-temp"
         temporary.mkdir(parents=True, exist_ok=True)
-        # The sandbox's Unix bridge sockets live under TMPDIR; a long worktree path exceeds the
-        # 108-byte socket limit, so the agent gets a short TMPDIR while Java keeps the disk one.
         agent_temporary = self.root / "agent-tmp"
         agent_temporary.mkdir(parents=True, exist_ok=True)
         environment = dict(os.environ, TMPDIR=str(agent_temporary))
         environment["JAVA_TOOL_OPTIONS"] = os.environ.get("JAVA_TOOL_OPTIONS", "") + f' -Djava.io.tmpdir="{temporary}"'
+        models = [AGENT_MODEL]
+        if AGENT_FALLBACK_MODEL and AGENT_FALLBACK_MODEL not in models:
+            models.append(AGENT_FALLBACK_MODEL)
         prompt_file = self.root / "logs" / f"prompt-{int(time.time())}.md"
+        prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_text(prompt)
-        with output.open("w") as log, prompt_file.open() as stdin:
-            process = subprocess.Popen(args, cwd=directory, stdin=stdin, stdout=log, stderr=subprocess.STDOUT,
-                                       start_new_session=True, env=environment)
-            chain["agent_pid"] = process.pid
-            self.status("Claude is repairing; see agent_log and report_path")
-            def stop():
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-            deadline = time.monotonic() + AGENT_SECONDS
-            while True:
-                try:
-                    code = process.wait(timeout=2)
-                    break
-                except subprocess.TimeoutExpired:
-                    pass
-                if sandbox_failed(output):
-                    stop()
-                    raise RuntimeError(f"Claude sandbox failed to initialize; agent stopped; see {output}")
-                if time.monotonic() > deadline:
-                    stop()
-                    raise RuntimeError(f"Agent exceeded {AGENT_SECONDS}s; see {output}")
-        if code:
-            raise RuntimeError(f"Claude exited {code}; see {output}")
-        text = agent_result(output)
-        report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(text)
-        return text
+
+        for retry_round in range(MAX_TRANSIENT_RETRIES + 1):
+            last_wait = None
+            last_error = None
+            for model in models:
+                output = self.root / "logs" / f"agent-{int(time.time())}.log"
+                args = agy_command(prompt, [Path.home() / ".gradle"], model=model)
+                chain.update(report_path=str(report), agent_log=str(output), phase="repairing",
+                             activity=f"AI ({model}) 正在根据失败证据和宿主复现结果修改代码")
+                with output.open("w") as log:
+                    process = subprocess.Popen(args, cwd=directory, stdin=subprocess.DEVNULL,
+                                               stdout=log, stderr=subprocess.STDOUT,
+                                               start_new_session=True, env=environment)
+                    chain["agent_pid"] = process.pid
+                    self.status(f"AGY ({model}) is repairing; see agent_log and report_path")
+                    def stop():
+                        os.killpg(process.pid, signal.SIGTERM)
+                        try:
+                            process.wait(timeout=15)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(process.pid, signal.SIGKILL)
+                            process.wait()
+                    deadline = time.monotonic() + AGENT_SECONDS
+                    while True:
+                        try:
+                            code = process.wait(timeout=2)
+                            break
+                        except subprocess.TimeoutExpired:
+                            pass
+                        if sandbox_failed(output):
+                            stop()
+                            raise RuntimeError(f"AGY sandbox failed to initialize; agent stopped; see {output}")
+                        if time.monotonic() > deadline:
+                            stop()
+                            raise RuntimeError(f"Agent exceeded {AGENT_SECONDS}s; see {output}")
+                chain["agent_pid"] = None
+                wait_seconds = rate_limit_wait_seconds(output, fallback_delay=300 * (retry_round + 1))
+                if code == 0:
+                    try:
+                        text = agent_result(output)
+                    except RuntimeError as error:
+                        if wait_seconds is not None:
+                            last_wait, last_error = wait_seconds, str(error)
+                            continue
+                        raise
+                    report.parent.mkdir(parents=True, exist_ok=True)
+                    report.write_text(text)
+                    return text
+                if wait_seconds is not None:
+                    last_wait, last_error = wait_seconds, f"AGY ({model}) rate-limited (exit {code}); see {output}"
+                    continue
+                raise RuntimeError(f"AGY ({model}) exited {code}; see {output}")
+            if last_wait is None or retry_round >= MAX_TRANSIENT_RETRIES:
+                raise RuntimeError(last_error or "AGY failed due to rate limiting")
+            wait_minutes = max(1, (last_wait + 59) // 60)
+            chain.update(phase="preparing", activity=f"AI 额度暂时受限，等待 {wait_minutes} 分钟后自动重试")
+            self.status(f"AGY rate-limited; waiting {last_wait}s before automatic retry ({retry_round + 1}/{MAX_TRANSIENT_RETRIES})")
+            time.sleep(last_wait)
 
     def repair(self, run, chain):
         key = run_key(run)

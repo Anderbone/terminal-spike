@@ -33,18 +33,19 @@ def main():
     root = Path.cwd().resolve()
     plan_path = args.plan_file
     plan = json.loads(plan_path.read_text())
-    if not plan or len(plan) > 2 or any(api not in ('26', '35') or len(classes) > 20 or
+    if not isinstance(plan, dict) or len(plan) > 2 or any(api not in ('26', '35') or len(classes) > 20 or
             not classes or any(not re.fullmatch(r'com\.yanjiyu\.terminalspike\.[A-Za-z0-9_.$]+', c) for c in classes)
             for api, classes in plan.items()):
-        raise SystemExit('No bounded API 26/35 failure-class plan is available; manual diagnosis required.')
+        raise SystemExit('Invalid host validation plan; manual diagnosis required.')
     args.output.mkdir(parents=True, exist_ok=True)
     temporary = args.output.resolve() / 'tmp'; temporary.mkdir(exist_ok=True)
     env = dict(os.environ, TMPDIR=str(temporary))
     env.pop('TERMINAL_SPIKE_EMULATOR_PORT', None)
     env['JAVA_TOOL_OPTIONS'] = '-Djava.io.tmpdir="' + str(temporary) + '"'
-    commands = [[str(root / 'gradlew'), '-Pkotlin.daemon.jvmargs=-Djava.io.tmpdir=' + str(temporary),
-                 ':app:assembleDebug', ':app:assembleDebugAndroidTest', ':app:stageRuntimeTestUtilities']]
-    if not args.baseline:
+    if plan and args.baseline:
+        commands = [[str(root / 'gradlew'), '-Pkotlin.daemon.jvmargs=-Djava.io.tmpdir=' + str(temporary),
+                     ':app:assembleDebug', ':app:assembleDebugAndroidTest', ':app:stageRuntimeTestUtilities']]
+    else:
         commands = [['bash', str(root / 'scripts/verify-android.sh')]]
     for api, classes in sorted(plan.items()):
         commands.append(['bash', str(root / 'scripts/run-android-emulator-tests.sh'), '--api', api,

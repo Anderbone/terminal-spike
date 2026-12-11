@@ -40,3 +40,19 @@ class HostPlanTest(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(['gate:unset', 'runtime:5588'], capture.read_text().splitlines())
             self.assertEqual([0, 0], json.loads((root / 'out/result.json').read_text())['exit_codes'])
+
+    def test_empty_runtime_plan_runs_verify_android_gate_for_baseline_and_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'scripts').mkdir()
+            (root / 'scripts/verify-android.sh').write_text('echo verify >> "$CI_ENV_CAPTURE"\n')
+            plan = root / 'plan.json'
+            plan.write_text('{}')
+            capture = root / 'capture.txt'
+            for extra in (['--baseline'], []):
+                result = subprocess.run([sys.executable, str(Path(gate.__file__)), '--evidence', str(root),
+                    '--output', str(root / 'out'), '--plan-file', str(plan), *extra], cwd=root,
+                    env=dict(os.environ, CI_ENV_CAPTURE=str(capture)),
+                    capture_output=True, text=True, timeout=15)
+                self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(['verify', 'verify'], capture.read_text().splitlines())
