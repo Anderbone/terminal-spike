@@ -209,6 +209,23 @@ class Loop:
     def runs(self):
         return self.api(f"actions/workflows/{WORKFLOW}/runs?per_page=100")["workflow_runs"]
 
+    def attempt_jobs(self, run):
+        attempt = run.get("run_attempt", 1)
+        return self.api(f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+
+    def repairable(self, run):
+        if eligible(run):
+            return True
+        if not run or run["status"] != "completed" or run["conclusion"] != "cancelled":
+            return False
+        if not any(job["status"] == "completed" and job["conclusion"] == "failure"
+                   for job in self.attempt_jobs(run)):
+            return False
+        # A cancelled sibling can mask a failing runtime shard in the workflow summary.
+        # Require actual failed instrumentation cases before considering a mixed result.
+        chain = {"origin_run": run["id"], "evidence_attempt": run.get("run_attempt", 1)}
+        return bool(self.runtime_failure_plan(chain))
+
     def update_pr(self, chain, message):
         if not chain.get("pr"):
             return
@@ -284,6 +301,13 @@ class Loop:
         attempt = chain.get('evidence_attempt', 1)
         return Path.home() / f".local/state/terminal-spike-ci-evidence/{run}/{attempt}"
 
+    def runtime_failure_plan(self, chain):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("host_gate", Path(__file__).with_name("ci-host-check.py"))
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        return helper.failure_plan(self.runtime_archive(chain))
+
     def host_check(self, directory, evidence, baseline=False):
         chain = self.state['chains'][self.state['active']]
         chain.update(phase='validating', agent_pid=None)
@@ -296,11 +320,7 @@ class Loop:
         if not contract_only_adds(directory, chain['sha']):
             raise RuntimeError('Test contract changed beyond added required tests; manual review required')
         output = evidence / ('host-baseline' if baseline else f"host-validation-{chain['attempts']}")
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('host_gate', Path(__file__).with_name('ci-host-check.py'))
-        helper = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(helper)
-        plan = helper.failure_plan(self.runtime_archive(chain))
+        plan = self.runtime_failure_plan(chain)
         failure_type = EnvironmentBlocked if baseline else RuntimeError
         if not plan:
             raise failure_type('No retained runtime XML for focused host validation')
@@ -518,7 +538,7 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
             raise RuntimeError("Explicit retry is only for a stopped pre-PR chain")
         self.workspace(chain["branch"], chain["sha"])  # Never discard a partial patch.
         run = self.api(f"actions/runs/{chain['origin_run']}")
-        if not eligible(run):
+        if not self.repairable(run):
             raise RuntimeError("Original CI run is no longer a completed failure")
         self.state.setdefault("operator_retries", []).append({
             "run": run_key(run), "previous_result": chain["result"], "time": time.time()})
@@ -567,7 +587,7 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
             if time.time() - chain["started"] > MAX_AGE_SECONDS:
                 self.stop(chain, "Repair chain exceeded 24 hours; manual review required")
                 return
-            if eligible(run):
+            if self.repairable(run):
                 if not dry_run:
                     self.repair(run, chain)
                 else:
@@ -580,7 +600,7 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
         if seed and (run["path"] != ".github/workflows/" + WORKFLOW or
                      run["head_branch"] != "main" or run["event"] != "push"):
             raise RuntimeError("Seed must be this repository's Android CI main push run")
-        if not eligible(run):
+        if not self.repairable(run):
             self.status("Waiting: latest main CI is pending or has no completed failure")
             return
         if run_key(run) in self.state["handled"]:
