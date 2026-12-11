@@ -587,7 +587,7 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
             self.state["handled"][key] = "stopped"
             self.stop(chain, f"Automatic repair stopped: {error}")
 
-    def retry_stopped(self):
+    def retry_stopped(self, queue_only=False):
         """Explicit operator retry; retain the failure receipt and attempt budget."""
         active = self.state["active"]
         chain = self.state["chains"].get(active, {})
@@ -602,6 +602,11 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
         chain.pop("stopped")
         chain.pop("result")
         self.state["handled"][run_key(run)] = "retry-authorized"
+        if queue_only:
+            chain["retry_requested"] = True
+            chain["phase"] = "preparing"
+            self.status("Operator queued retry of stopped chain; waiting for service tick")
+            return
         self.status("Operator authorized retry of stopped chain; attempt budget retained")
         self.repair(run, chain)
 
@@ -627,6 +632,11 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
                 self.status(chain["result"])
                 return
             if not chain.get("pr"):
+                if chain.pop("retry_requested", False):
+                    run = self.api(f"actions/runs/{chain['origin_run']}")
+                    if self.repairable(run):
+                        self.repair(run, chain)
+                        return
                 self.stop(chain, "Previous attempt was interrupted before PR creation; inspect local logs/worktree")
                 return
             pr = self.api(f"pulls/{chain['pr']}")
@@ -688,6 +698,7 @@ def main():
     parser.add_argument("--status", action="store_true")
     parser.add_argument("--seed-run", type=int, help="One explicit completed ancestor-main failure to try")
     parser.add_argument("--retry-stopped", action="store_true", help="Explicitly retry a clean pre-PR blocker without resetting its budget")
+    parser.add_argument("--queue-retry", action="store_true", help="Queue a clean pre-PR blocker for the systemd service to retry")
     args = parser.parse_args()
     args.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     args.state_dir.chmod(0o700)
@@ -708,10 +719,10 @@ def main():
             return
         loop = Loop(args.checkout, args.state_dir)
         try:
-            if args.retry_stopped:
+            if args.retry_stopped or args.queue_retry:
                 if args.dry_run or args.seed_run:
-                    raise RuntimeError("--retry-stopped cannot combine with --dry-run or --seed-run")
-                loop.retry_stopped()
+                    raise RuntimeError("--retry-stopped/--queue-retry cannot combine with --dry-run or --seed-run")
+                loop.retry_stopped(queue_only=args.queue_retry)
             else:
                 loop.tick(seed=args.seed_run, dry_run=args.dry_run)
         except Exception as error:
