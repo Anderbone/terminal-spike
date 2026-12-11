@@ -46,6 +46,40 @@ class CiAutofixTest(unittest.TestCase):
             self.assertIn("report_path", chain)
             self.assertEqual(2, command.call_count)
 
+    def test_transient_infra_marker_reruns_failed_jobs_at_most_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "app").mkdir()
+            (root / "app/build.gradle.kts").write_text('versionName = "0.0.24"\n')
+            loop = MODULE.Loop(root, root / "state")
+            branch = "codex/ci-fix-10"
+            chain = {"branch": branch, "sha": "a" * 40, "attempts": 0,
+                     "started": MODULE.time.time(), "pr": None}
+            loop.state["active"] = branch
+            loop.state["chains"][branch] = chain
+            report = f"Host suspended mid-job.\n{MODULE.TRANSIENT_INFRA_MARKER}\n"
+            with patch.object(loop, "workspace", return_value=root), \
+                    patch.object(loop, "evidence", return_value=root / "evidence"), \
+                    patch.object(loop, "agent", return_value=report), \
+                    patch.object(MODULE, "command", side_effect=["a" * 40, "", ""]) as command:
+                loop.repair(self.run_record(), chain)
+            self.assertIsNone(loop.state["active"])
+            self.assertEqual("infra-rerun", loop.state["handled"]["10:1"])
+            self.assertIn("10", loop.state["infra_reruns"])
+            self.assertEqual(
+                ["gh", "run", "rerun", "10", "--failed", "--repo", MODULE.REPO],
+                command.call_args_list[-1].args[0],
+            )
+            # A second failure on run_attempt=2 must never auto-rerun again.
+            loop.state["active"] = branch
+            with patch.object(loop, "workspace", return_value=root), \
+                    patch.object(loop, "evidence", return_value=root / "evidence"), \
+                    patch.object(loop, "agent", return_value=report), \
+                    patch.object(MODULE, "command", side_effect=["a" * 40, ""]) as command2:
+                loop.repair(dict(self.run_record(), run_attempt=2), chain)
+            self.assertTrue(chain["stopped"])
+            self.assertEqual(2, command2.call_count)
+
     def test_missing_kvm_does_not_launch_agent_or_consume_attempt(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

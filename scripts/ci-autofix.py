@@ -28,6 +28,7 @@ MAX_TRANSIENT_RETRIES = 3
 MAX_RATE_LIMIT_WAIT_SECONDS = 45 * 60
 CONTRACT = "scripts/android-test-contract.json"
 SANDBOX_FAILURE = "Sandbox is enabled but failed to initialize"
+TRANSIENT_INFRA_MARKER = "TRANSIENT_INFRA_RERUN_FAILED"
 RATE_LIMIT_PATTERNS = (
     "rate_limit",
     "usage_limit_reached",
@@ -430,6 +431,11 @@ Read AGENTS.md. The following task-specific scope overrides routine release defa
   repair and run JVM checks available in the sandbox. The host owns emulator reproduction
   and the final gate; do not duplicate the full gate inside the sandbox. Group related fixes.
 - No full API 26–37 sweep, full CI rerun, or indefinite waiting. The PR CI checks the next commit.
+- Only if you prove with concrete log evidence that ALL failures in this run are transient
+  infrastructure/runner interruptions (e.g., host suspend/freeze, runner disconnect, or
+  network/SDK/artifact outage) and no code or test change is warranted, leave the worktree
+  clean and include the exact line {TRANSIENT_INFRA_MARKER} in your final report so the
+  controller can rerun only the failed jobs at most once.
 - Only if credentials, protected files, external state or lack of any valid fix block progress,
   leave source untouched and clearly report the blocker.
 Write a concise final report: root causes, changes, exact checks and remaining limitations.
@@ -534,6 +540,20 @@ This is repair attempt {attempt}/{MAX_ATTEMPTS}."""
             chain["report_path"] = str(directory / "build/ci-autofix-report.md")
             chain["report_summary"] = report[:2000]
             if not paths:
+                run_id = str(run["id"])
+                infra_reruns = self.state.setdefault("infra_reruns", {})
+                if (TRANSIENT_INFRA_MARKER in report
+                        and run.get("run_attempt", 1) == 1
+                        and run_id not in infra_reruns):
+                    command(["gh", "run", "rerun", run_id, "--failed", "--repo", REPO], timeout=120)
+                    infra_reruns[run_id] = time.time()
+                    self.state["handled"][key] = "infra-rerun"
+                    chain["phase"] = "waiting_ci"
+                    chain["activity"] = "已确认为宿主机/基础设施瞬态中断，已自动重跑失败的 CI 任务"
+                    if not chain.get("pr"):
+                        self.state["active"] = None
+                    self.status(f"Reran failed jobs once for transient infrastructure failure in run {run_id}")
+                    return
                 chain["phase"] = "needs_attention"
                 raise RuntimeError(f"No source patch. {report[:1000]}")
             validate_changes(paths, version, app_version(directory))

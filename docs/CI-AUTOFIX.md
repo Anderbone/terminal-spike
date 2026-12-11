@@ -36,11 +36,15 @@ credential is uploaded to GitHub and no other repository is watched.
 6. Green CI stops the chain and updates the PR body for human review. Closing/merging
    that PR rearms the watcher for future failures on `main`.
 
-The limit is **5 Claude attempts per chain, 60 minutes per attempt, and 24 hours per
-chain**. CI queue time does not consume a Claude attempt. Reaching a limit, no valid
-patch, protected-file edits, a dirty worktree, an unexpected branch update, or an
-agent error stops the chain and preserves the evidence for review. A stopped open PR
-requires human attention; timer restarts do not silently reset its budget.
+The limit is **5 AGY attempts per chain, 60 minutes per attempt, and 24 hours per
+chain**. CI queue time does not consume an attempt. When AGY proves with log evidence
+that all failures in attempt 1 were caused by a transient infrastructure/runner
+interruption (such as host suspend) and leaves the worktree clean with
+`TRANSIENT_INFRA_RERUN_FAILED`, the controller reruns only the failed jobs once
+(`gh run rerun <id> --failed`) and resumes watching; repeated failures never auto-rerun.
+Reaching a limit, no valid patch, protected-file edits, a dirty worktree, an unexpected
+branch update, or an agent error stops the chain and preserves the evidence for review.
+A stopped open PR requires human attention; timer restarts do not silently reset its budget.
 
 Both the first repair and each local retry collect changes from NUL-delimited Git
 porcelain status. Names containing spaces, Unicode, quotes, tabs or newlines reach
