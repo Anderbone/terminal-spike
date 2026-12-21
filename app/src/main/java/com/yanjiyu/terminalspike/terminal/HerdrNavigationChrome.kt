@@ -9,6 +9,7 @@ internal object HerdrNavigationChrome {
     fun outputArea(screen: List<TerminalLine>, columns: Int, rows: Int): HerdrPaneArea? {
         if (screen.size != rows || rows < 3) return null
         val sidebarColumns = sidebarColumns(screen, columns)
+            ?: desktopSidebarExpand(screen, columns, rows)?.let { COMPACT_SIDEBAR_COLUMNS }
         if (sidebarColumns != null) {
             val tabRows = tabRows(screen, sidebarColumns, rows)
             if (tabRows.size > 1) return null
@@ -68,10 +69,10 @@ internal object HerdrNavigationChrome {
     ): Pair<Int, Int>? {
         if (screen.size != rows || rows < 2) return null
         val expand = desktopSidebarExpand(screen, columns, rows)
-        if (expand != null) return expand.takeIf { open && startColumn in 0 until columns / 2 }
+        if (expand != null) return expand.takeIf { open && startColumn in 0 until columns }
         val sidebar = sidebarColumns(screen, columns) ?: reportedSidebarColumns
         val collapse = sidebar?.let { desktopSidebarCollapse(screen, columns, rows, it) }
-        if (collapse != null) return collapse.takeIf { !open && startColumn in 0..it.first }
+        if (collapse != null) return collapse.takeIf { !open && startColumn in 0 until columns }
         return if (open) switcherOpen(screen, columns, rows) else switcherClose(screen, columns, rows)
     }
 

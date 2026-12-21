@@ -409,6 +409,180 @@ class TerminalLinkInteractionTest {
         ))
     }
 
+    @Test
+    fun agyPlainWrappedUrlsResolveBesideHerdrSidebarWithRightPadding() {
+        val zhUrl = "http://100.102.70.20:5173/documentation/zh-CN/app/multi_level_calculation/factor-and-weight-calculation"
+        val enUrl = "http://100.102.70.20:5173/documentation/en/app/multi_level_calculation/factor-and-weight-calculation"
+        val row0 = "main ↑1 +741 ~280 ?2  │      简体中文版: http://100.102.70.20:5173/documentation/zh-CN/app/multi_level_c"
+        val row1 = "• 1 /projects/cable   │      alculation/factor-and-weight-calculation"
+        val row2 = "○ 2 Night Feeding     │    •"
+        val row3 = "○ 3 Night Batch Code  │      英文原版: http://100.102.70.20:5173/documentation/en/app/multi_level_calcul"
+        val row4 = "○ 4 [Image #1]        │      ation/factor-and-weight-calculation"
+        val row5 = "○ 5 Documentation     │    • 中文文档首页: http://100.102.70.20:5173/documentation/zh-CN"
+        // Simulate 4 columns of right margin inside the pane beyond the wrapped content column.
+        val terminalWidth = TerminalLineGeometry.columnCount(TerminalLine.plain(row3)) + 4
+        val source = linkSourceWithWidth(
+            terminalWidth,
+            TerminalLine.plain(row0),
+            TerminalLine.plain(row1),
+            TerminalLine.plain(row2),
+            TerminalLine.plain(row3),
+            TerminalLine.plain(row4),
+            TerminalLine.plain(row5),
+        )
+
+        val zhStartCol = TerminalLineGeometry.columnAtOffset(TerminalLine.plain(row0), row0.indexOf("http://"))
+        val enStartCol = TerminalLineGeometry.columnAtOffset(TerminalLine.plain(row3), row3.indexOf("http://"))
+        val contCol = TerminalLineGeometry.columnAtOffset(TerminalLine.plain(row4), row4.indexOf("ation/"))
+
+        for ((row, column) in listOf(0 to zhStartCol + 5, 1 to contCol + 4)) {
+            val target = TerminalLinkResolver.find(source, row, column, osc8Enabled = true, plainTextUrlsEnabled = true)
+            assertEquals("row=$row", zhUrl, target?.uri)
+            assertEquals(source.selectionLineAt(0)?.anchor, target?.line)
+            assertEquals(source.selectionLineAt(1)?.anchor, target?.endLine)
+        }
+        for ((row, column) in listOf(3 to enStartCol + 5, 4 to contCol + 4)) {
+            val target = TerminalLinkResolver.find(source, row, column, osc8Enabled = true, plainTextUrlsEnabled = true)
+            assertEquals("row=$row", enUrl, target?.uri)
+            assertEquals(source.selectionLineAt(3)?.anchor, target?.line)
+            assertEquals(source.selectionLineAt(4)?.anchor, target?.endLine)
+        }
+        // Sidebar cells on the same row must not resolve to the pane's URL.
+        assertNull(TerminalLinkResolver.find(source, 3, 4, true, true))
+    }
+
+    @Test
+    fun claudeIndentedLoginUrlResolvesBesideSidebarAndWithRightMargin() {
+        val uri = "https://claude.ai/oauth/authorize?client_id=example&redirect_uri=" +
+            "https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode&state=keep-exactly"
+        val parts = uri.chunked(32)
+        val lines = parts.mapIndexed { index, part ->
+            val sidebar = "tab$index  │  "
+            TerminalLine.plain(sidebar + part)
+        }
+        val width = TerminalLineGeometry.columnCount(lines.first()) + 3
+        val source = linkSourceWithWidth(width, *lines.toTypedArray())
+
+        for (row in parts.indices) {
+            val target = TerminalLinkResolver.find(source, row, 12, true, true)
+            assertEquals("row=$row", uri, target?.uri)
+            assertEquals(source.selectionLineAt(0)?.anchor, target?.line)
+            assertEquals(source.selectionLineAt(parts.lastIndex)?.anchor, target?.endLine)
+        }
+    }
+
+    @Test
+    fun plainUrlInsideBorderedBoxResolvesAcrossWrappedRows() {
+        val uri = "https://livesync.tail719241.ts.net:18443/api/v1/status"
+        val row0 = "│  https://livesync.tail719241.ts.net:18  │"
+        val row1 = "│  443/api/v1/status                      │"
+        val row2 = "└─────────────────────────────────────────┘"
+        val source = linkSourceWithWidth(
+            80,
+            TerminalLine.plain(row0),
+            TerminalLine.plain(row1),
+            TerminalLine.plain(row2),
+        )
+
+        for ((row, col) in listOf(0 to 10, 1 to 6)) {
+            val target = TerminalLinkResolver.find(source, row, col, true, true)
+            assertEquals("row=$row", uri, target?.uri)
+            assertEquals(source.selectionLineAt(0)?.anchor, target?.line)
+            assertEquals(source.selectionLineAt(1)?.anchor, target?.endLine)
+        }
+    }
+
+    @Test
+    fun widePaneFixedWidthMarkdownWrapsPlainUrlCleanly() {
+        val uri = "http://100.102.70.20:5173/documentation/en/app/multi_level_calculation/factor-and-weight-calculation"
+        val source = linkSourceWithWidth(
+            140,
+            TerminalLine.plain("This paragraph wraps at column 80 inside a wide foldable screen so the text stay"),
+            TerminalLine.plain("s comfortable to read across multiple consecutive lines of markdown output here."),
+            TerminalLine.plain("  English: http://100.102.70.20:5173/documentation/en/app/multi_level_calculatio"),
+            TerminalLine.plain("  n/factor-and-weight-calculation"),
+        )
+
+        for ((row, col) in listOf(2 to 20, 3 to 6)) {
+            val target = TerminalLinkResolver.find(source, row, col, true, true)
+            assertEquals("row=$row", uri, target?.uri)
+            assertEquals(source.selectionLineAt(2)?.anchor, target?.line)
+            assertEquals(source.selectionLineAt(3)?.anchor, target?.endLine)
+        }
+    }
+
+    @Test
+    fun paddedRightMarginDoesNotGlueFollowingProseOntoPlainUrl() {
+        val cases = listOf(
+            "Check out https://example.test/docs/getting-started/guide" to "Then run the build script.",
+            "Check out https://example.test/docs/getting-started/guide/" to "Then run the build script.",
+            "Check out https://example.test/docs/getting-started/guide" to "然后运行构建脚本检查结果。",
+            "Check out https://example.test/docs/getting-started/guide" to "Done.",
+        )
+        for ((first, second) in cases) {
+            val expected = first.substringAfter("Check out ")
+            val source = linkSourceWithWidth(
+                first.length + 4,
+                TerminalLine.plain(first),
+                TerminalLine.plain(second),
+            )
+            val target = TerminalLinkResolver.find(source, 0, 18, true, true)
+            assertEquals("second=$second", expected, target?.uri)
+            assertEquals(source.selectionLineAt(0)?.anchor, target?.endLine)
+        }
+    }
+
+    @Test
+    fun doubleWrappedObsidianLinkOnNarrowCoverScreenResolvesAcrossAllFiveRows() {
+        val uri = "obsidian://open?vault=Obsidian-syncthing&file=projects%2Fcable-flow%2Fplan%2Fqueue%2F" +
+            "AI%E8%81%8A%E5%A4%A9%E5%81%9A%E4%B8%80%E4%B8%AA%E9%BB%84%E9%87%91%E6%A0%B7%E4%BE%8B-N2XH-3x95-20261127.plan"
+        val row0 = "  结果已写回 黄金样例计划 (obsidian://open?vault=Ob"
+        val row1 = "sidian-syncthing&file=projects%2Fcabl"
+        val row2 = "  e-flow%2Fplan%2Fqueue%2FAI%E8%81%8A%E5%A4%A9%E5%8"
+        val row3 = "1%9A%E4%B8%80%E4%B8%AA%E9%BB%84%E9%87"
+        val row4 = "  %91%E6%A0%B7%E4%BE%8B-N2XH-3x95-20261127.plan)。"
+        val row5 = "文首有两个问题需要你决定："
+        val width = TerminalLineGeometry.columnCount(TerminalLine.plain(row0))
+
+        for (softWrapped in listOf(true, false)) {
+            val source = linkSourceWithWidth(
+                width,
+                TerminalLine.plain(row0, softWrappedToNext = softWrapped),
+                TerminalLine.plain(row1),
+                TerminalLine.plain(row2, softWrappedToNext = softWrapped),
+                TerminalLine.plain(row3),
+                TerminalLine.plain(row4),
+                TerminalLine.plain(row5),
+            )
+            val startCol = TerminalLineGeometry.columnAtOffset(TerminalLine.plain(row0), row0.indexOf("obsidian://"))
+            for ((row, col) in listOf(0 to startCol + 4, 1 to 10, 2 to 6, 3 to 10, 4 to 8)) {
+                val target = TerminalLinkResolver.find(source, row, col, osc8Enabled = true, plainTextUrlsEnabled = true)
+                assertEquals("softWrapped=$softWrapped row=$row", uri, target?.uri)
+                assertEquals(source.selectionLineAt(0)?.anchor, target?.line)
+                assertEquals(source.selectionLineAt(4)?.anchor, target?.endLine)
+            }
+            assertNull(TerminalLinkResolver.find(source, 5, 4, true, true))
+        }
+    }
+
+    @Test
+    fun overflowedPlainUrlDoesNotGlueFollowingIndentedProse() {
+        val uri = "https://example.test/very/long/path/to/the/documentation"
+        val row0 = "  Check out https://example.test/very/long/path/t"
+        val row1 = "o/the/documentation"
+        val row2 = "  Then run the build script to verify it."
+        val width = TerminalLineGeometry.columnCount(TerminalLine.plain(row0))
+        val source = linkSourceWithWidth(
+            width,
+            TerminalLine.plain(row0, softWrappedToNext = true),
+            TerminalLine.plain(row1),
+            TerminalLine.plain(row2),
+        )
+        val target = TerminalLinkResolver.find(source, 0, 18, true, true)
+        assertEquals(uri, target?.uri)
+        assertEquals(source.selectionLineAt(1)?.anchor, target?.endLine)
+    }
+
     private fun linkSourceWithWidth(width: Int, vararg lines: TerminalLine): TerminalSelectionSource =
         object : TerminalSelectionSource by linkSource(*lines) {
             override val selectionColumnCount: Int = width

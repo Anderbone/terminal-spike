@@ -1541,14 +1541,13 @@ class FastTerminalView @JvmOverloads constructor(
         // Selection is a local terminal-output action, not text entry. Hiding the IME leaves the
         // floating Copy/Select all toolbar and both drag handles unobstructed on a phone.
         hideSoftwareKeyboard()
-        activeLink = controller.selectionLineAt(row)?.let { selectable ->
-            TerminalLinkResolver.find(
-                selectable = selectable,
-                column = column,
-                osc8Enabled = controller.rendererProfile.osc8HyperlinksEnabled,
-                plainTextUrlsEnabled = controller.rendererProfile.detectPlainTextUrls,
-            )
-        }
+        activeLink = TerminalLinkResolver.find(
+            source = controller,
+            row = row,
+            column = column,
+            osc8Enabled = controller.rendererProfile.osc8HyperlinksEnabled,
+            plainTextUrlsEnabled = controller.rendererProfile.detectPlainTextUrls,
+        )
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         showSelectionActionMode()
         invalidate()

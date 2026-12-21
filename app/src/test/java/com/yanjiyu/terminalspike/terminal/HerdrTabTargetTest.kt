@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HerdrTabTargetTest {
-    @Test fun desktopSwipeTargetsUseLiveSidebarCellsAndTouchOrigins() {
+    @Test fun desktopSwipeTargetsUseLiveSidebarCellsAcrossTheTerminal() {
         val columns = 88
         val rows = 8
         val engine = com.yanjiyu.terminalspike.terminal.engine.VtTerminalEngine(columns, rows)
@@ -22,7 +22,8 @@ class HerdrTabTargetTest {
         assertNull(HerdrNavigationChrome.desktopSidebarCollapse(expanded, columns, rows, 33))
         assertNull(HerdrNavigationChrome.desktopSidebarExpand(expanded, columns, rows))
         assertEquals(33 to 0, HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 33, false, 4))
-        assertNull(HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 34, false, 34))
+        assertEquals(33 to 0, HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 60, false, 34))
+        assertNull(HerdrNavigationChrome.swipeTarget(expanded, columns, rows, columns, false, 34))
         assertNull(HerdrNavigationChrome.swipeTarget(expanded, columns, rows, 12, true, 34))
 
         val collapsed = engine.accept(buildString {
@@ -32,7 +33,8 @@ class HerdrTabTargetTest {
         }.toByteArray()).screen
         assertEquals(1 to 7, HerdrNavigationChrome.desktopSidebarExpand(collapsed, columns, rows))
         assertEquals(1 to 7, HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 43, true, 34))
-        assertNull(HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 44, true, 4))
+        assertEquals(1 to 7, HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 60, true, 4))
+        assertNull(HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, -1, true, 4))
         assertNull(HerdrNavigationChrome.swipeTarget(collapsed, columns, rows, 0, false, 4))
 
         val missing = collapsed.toMutableList().apply { this[rows - 1] = TerminalLine.plain("   │ »") }

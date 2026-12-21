@@ -77,7 +77,6 @@ object TerminalLinkResolver {
         if (osc8Enabled) findWrappedOsc8(source, row, column)?.let { return it }
         if (plainTextUrlsEnabled) {
             findPaintedPlainTextUrl(source, row, column)?.let { return it }
-            findPaintedPlainTextUrl(source, row, column, underlinedOnly = false)?.let { return it }
             return findWrappedPlainTextUrl(source, row, column)
         }
         return null
@@ -149,56 +148,84 @@ object TerminalLinkResolver {
         )
     }
 
-    /** TUIs repaint wrapped links at explicit coordinates, so VT autowrap is absent.
-     * Join matching underlined tokens, or plain tokens reaching the known physical right edge.
-     * Plain continuations may retain the URL's indentation; ordinary short lines remain separate.
+    /**
+     * TUIs repaint wrapped links at explicit coordinates, so VT autowrap is absent.
+     *
+     * Resolves painted wrapped URLs uniformly across TUI apps (Codex, Claude Code, agy, etc.)
+     * inside both full-width terminals and split/sidebar panes:
+     * - Detects vertical pane dividers (`│`, `┃`, `║`, or column-aligned `|`) so sidebar content
+     *   and adjacent panes stay isolated.
+     * - Preserves actual run styling so underlined and color-styled links match continuity cleanly.
+     * - For non-underlined plain URLs, joins continuations at the pane's right edge (exact edge,
+     *   padded TUI right margin, or inferred wide-pane wrap column) while rejecting unrelated prose.
+     *
      * This is bounded hit testing, not work performed by the renderer.
      */
     private fun findPaintedPlainTextUrl(
         source: TerminalSelectionSource,
         row: Int,
         column: Int,
-        underlinedOnly: Boolean = true,
     ): TerminalLinkTarget? {
-        if (!underlinedOnly && source.selectionColumnCount <= 0) return null
         val hitLine = source.selectionLineAt(row)?.line ?: return null
         val hit = TerminalLineGeometry.positionAtColumn(hitLine, column).textOffset
         for (startRow in maxOf(0, row - MAX_PAINTED_LINK_ROWS + 1)..row) {
             val first = source.selectionLineAt(startRow) ?: continue
-            for (initial in paintedTokens(first.line, underlinedOnly)) {
+            for (initial in paintedTokens(first.line)) {
                 if (!initial.text.hasSupportedSchemeAt(0) && !initial.text.isSupportedSchemePrefix()) continue
+                val pane = detectPaneBounds(source, startRow, initial) ?: continue
+                val openedWithParen = initial.start > 0 && first.line.text[initial.start - 1] == '('
                 val text = StringBuilder(initial.text)
                 var last = first
                 var token = initial
                 var currentRow = startRow
+                var maxIndentCol = TerminalLineGeometry.columnAtOffset(first.line, initial.start)
+                var logicalLineOverflowed = false
                 val slices = arrayListOf(PaintedLineSlice(first, 0, initial.start))
                 var combinedHit = if (currentRow == row && hit in token.start until token.end) hit - token.start else -1
                 while (currentRow + 1 < source.selectionLineCount &&
                     currentRow - startRow + 1 < MAX_PAINTED_LINK_ROWS &&
                     text.length < MAX_PLAIN_URL_SCAN &&
-                    last.line.text.substring(token.end).isBlank() &&
                     !text.hasUnmatchedClosingParenthesis() &&
-                    (underlinedOnly || TerminalLineGeometry.columnAtOffset(last.line, token.end) ==
-                        source.selectionColumnCount)
+                    isTrailingBlankInPane(last.line, token.end, pane)
                 ) {
                     val next = source.selectionLineAt(currentRow + 1) ?: break
-                    val continuation = paintedTokens(next.line, underlinedOnly).firstOrNull { candidate ->
-                        val prefix = next.line.text.substring(0, candidate.start)
-                        // A full-screen TUI may have an unrelated sidebar to the left.
-                        prefix.substringAfterLast('│').substringAfterLast('┃')
-                            .substringAfterLast('║').substringAfterLast('|').isBlank()
-                    } ?: break
-                    if ((!underlinedOnly && next.line.text.substring(0, continuation.start).isNotBlank()) ||
-                        continuation.style != initial.style ||
+                    if (!matchesPaneDividers(next.line, pane)) break
+                    val continuation = firstTokenInPane(next.line, pane) ?: break
+                    val continuationStartCol = TerminalLineGeometry.columnAtOffset(next.line, continuation.start)
+                    if (continuation.style != token.style ||
                         continuation.text.hasSupportedSchemeAt(0) ||
-                        TerminalLineGeometry.columnAtOffset(next.line, continuation.start) >
-                        TerminalLineGeometry.columnAtOffset(last.line, token.start)
+                        continuationStartCol > maxIndentCol
+                    ) break
+                    val isOverflowStep = continuationStartCol == pane.leftColumn && (
+                        last.line.softWrappedToNext ||
+                            (pane.rightColumn > pane.leftColumn &&
+                                TerminalLineGeometry.columnAtOffset(last.line, token.end) >= pane.rightColumn)
+                    )
+                    if (!initial.style.underline &&
+                        !canContinuePlainPaintedUrl(
+                            source = source,
+                            currentRow = currentRow,
+                            lastLine = last.line,
+                            token = token,
+                            prefixText = text,
+                            openedWithParen = openedWithParen,
+                            logicalLineOverflowed = logicalLineOverflowed,
+                            nextLine = next.line,
+                            continuation = continuation,
+                            pane = pane,
+                        )
                     ) break
                     slices += PaintedLineSlice(next, text.length, continuation.start)
                     if (currentRow + 1 == row && hit in continuation.start until continuation.end) {
                         combinedHit = text.length + hit - continuation.start
                     }
                     text.append(continuation.text)
+                    if (isOverflowStep) {
+                        logicalLineOverflowed = true
+                    } else {
+                        logicalLineOverflowed = false
+                        maxIndentCol = minOf(maxIndentCol, continuationStartCol)
+                    }
                     currentRow += 1
                     last = next
                     token = continuation
@@ -225,6 +252,243 @@ object TerminalLinkResolver {
         return null
     }
 
+    private data class PaneBounds(
+        val leftColumn: Int,
+        val rightColumn: Int,
+        val hasLeftDivider: Boolean,
+        val hasRightDivider: Boolean,
+        val leftDividerIsAsciiPipe: Boolean = false,
+        val rightDividerIsAsciiPipe: Boolean = false,
+    )
+
+    private fun detectPaneBounds(
+        source: TerminalSelectionSource,
+        startRow: Int,
+        initial: PaintedToken,
+    ): PaneBounds? {
+        val firstLine = source.selectionLineAt(startRow)?.line ?: return null
+        val nextLine = source.selectionLineAt(startRow + 1)?.line
+
+        var leftColumn = 0
+        var hasLeftDivider = false
+        var leftIsAsciiPipe = false
+        for (i in initial.start - 1 downTo 0) {
+            val ch = firstLine.text[i]
+            if (ch in BOX_DIVIDERS) {
+                leftColumn = TerminalLineGeometry.columnAtOffset(firstLine, i) + 1
+                hasLeftDivider = true
+                break
+            } else if (ch == '|' && nextLine != null) {
+                val col = TerminalLineGeometry.columnAtOffset(firstLine, i)
+                if (hasDividerAtColumn(nextLine, col, asciiPipeOnly = true)) {
+                    leftColumn = col + 1
+                    hasLeftDivider = true
+                    leftIsAsciiPipe = true
+                    break
+                }
+            }
+        }
+
+        var rightColumn = source.selectionColumnCount
+        var hasRightDivider = false
+        var rightIsAsciiPipe = false
+        var i = initial.end
+        while (i < firstLine.text.length && firstLine.text[i].isWhitespace()) i += 1
+        if (i < firstLine.text.length) {
+            val ch = firstLine.text[i]
+            if (ch in BOX_DIVIDERS) {
+                rightColumn = TerminalLineGeometry.columnAtOffset(firstLine, i)
+                hasRightDivider = true
+            } else if (ch == '|' && nextLine != null) {
+                val col = TerminalLineGeometry.columnAtOffset(firstLine, i)
+                if (hasDividerAtColumn(nextLine, col, asciiPipeOnly = true)) {
+                    rightColumn = col
+                    hasRightDivider = true
+                    rightIsAsciiPipe = true
+                } else {
+                    return null
+                }
+            } else {
+                // Non-blank text follows the URL on the same pane row, so it did not wrap.
+                return null
+            }
+        }
+
+        return PaneBounds(
+            leftColumn = leftColumn,
+            rightColumn = rightColumn,
+            hasLeftDivider = hasLeftDivider,
+            hasRightDivider = hasRightDivider,
+            leftDividerIsAsciiPipe = leftIsAsciiPipe,
+            rightDividerIsAsciiPipe = rightIsAsciiPipe,
+        )
+    }
+
+    private fun dividerOffset(line: TerminalLine, column: Int, asciiPipeOnly: Boolean): Int? {
+        val pos = TerminalLineGeometry.positionAtColumn(line, column)
+        if (pos.column != column || pos.textOffset >= line.text.length) return null
+        val ch = line.text[pos.textOffset]
+        val matches = if (asciiPipeOnly) ch == '|' else ch in BOX_DIVIDERS
+        return if (matches) pos.textOffset else null
+    }
+
+    private fun hasDividerAtColumn(line: TerminalLine, column: Int, asciiPipeOnly: Boolean): Boolean =
+        dividerOffset(line, column, asciiPipeOnly) != null
+
+    private fun matchesPaneDividers(line: TerminalLine, pane: PaneBounds): Boolean {
+        if (pane.hasLeftDivider && !hasDividerAtColumn(line, pane.leftColumn - 1, pane.leftDividerIsAsciiPipe)) {
+            return false
+        }
+        if (pane.hasRightDivider && !hasDividerAtColumn(line, pane.rightColumn, pane.rightDividerIsAsciiPipe)) {
+            return false
+        }
+        return true
+    }
+
+    private fun isTrailingBlankInPane(line: TerminalLine, afterOffset: Int, pane: PaneBounds): Boolean {
+        val endOffset = paneEndOffset(line, pane) ?: return false
+        return afterOffset <= endOffset && line.text.substring(afterOffset, endOffset).isBlank()
+    }
+
+    private fun paneEndOffset(line: TerminalLine, pane: PaneBounds): Int? =
+        if (pane.hasRightDivider) dividerOffset(line, pane.rightColumn, pane.rightDividerIsAsciiPipe)
+        else line.text.length
+
+    private fun firstTokenInPane(line: TerminalLine, pane: PaneBounds): PaintedToken? {
+        val startOffset = TerminalLineGeometry.positionAtColumn(line, pane.leftColumn).textOffset
+        val endOffset = paneEndOffset(line, pane) ?: return null
+        val candidate = paintedTokens(line).firstOrNull { token ->
+            token.start >= startOffset && token.end <= endOffset
+        } ?: return null
+        if (!line.text.substring(startOffset, candidate.start).isBlank()) return null
+        return candidate
+    }
+
+    private fun canContinuePlainPaintedUrl(
+        source: TerminalSelectionSource,
+        currentRow: Int,
+        lastLine: TerminalLine,
+        token: PaintedToken,
+        prefixText: CharSequence,
+        openedWithParen: Boolean,
+        logicalLineOverflowed: Boolean,
+        nextLine: TerminalLine,
+        continuation: PaintedToken,
+        pane: PaneBounds,
+    ): Boolean {
+        if (lastLine.softWrappedToNext &&
+            TerminalLineGeometry.columnAtOffset(nextLine, continuation.start) == pane.leftColumn
+        ) return true
+        if (pane.rightColumn <= pane.leftColumn) return false
+        val tokenEndCol = TerminalLineGeometry.columnAtOffset(lastLine, token.end)
+        val effectiveRight = effectiveWrapRight(source, currentRow, pane, tokenEndCol)
+        val gap = effectiveRight - tokenEndCol
+        if (gap <= 0) return true
+        if (gap > MAX_PADDED_WRAP_GAP && !logicalLineOverflowed) return false
+        return looksLikeWrappedUrlContinuation(prefixText, openedWithParen, nextLine, continuation, pane)
+    }
+
+    private fun effectiveWrapRight(
+        source: TerminalSelectionSource,
+        row: Int,
+        pane: PaneBounds,
+        tokenEndCol: Int,
+    ): Int {
+        val paneRight = pane.rightColumn
+        if (paneRight <= pane.leftColumn || paneRight - tokenEndCol <= MAX_PADDED_WRAP_GAP) return paneRight
+        val paneWidth = paneRight - pane.leftColumn
+        val contentWidth = tokenEndCol - pane.leftColumn
+        if (paneWidth < MIN_WIDE_PANE_WIDTH || contentWidth < MIN_INFERRED_WRAP_WIDTH) return paneRight
+
+        // Wide pane with a narrower TUI content width (e.g. 80-col markdown in a 140-col pane):
+        // confirm that neighboring rows in the same pane wrap at the same right column.
+        var alignedNeighbors = 0
+        var maxAlignedCol = tokenEndCol
+        val firstScan = maxOf(0, row - WRAP_WIDTH_SCAN_RADIUS)
+        val lastScan = minOf(source.selectionLineCount - 1, row + WRAP_WIDTH_SCAN_RADIUS)
+        for (scanRow in firstScan..lastScan) {
+            if (scanRow == row) continue
+            val line = source.selectionLineAt(scanRow)?.line ?: continue
+            if (!matchesPaneDividers(line, pane)) continue
+            val rightCol = paneContentRightColumn(line, pane) ?: continue
+            if (kotlin.math.abs(scanRow - row) <= 3 && rightCol > tokenEndCol + 4) return paneRight
+            if (rightCol in (tokenEndCol - 2)..(tokenEndCol + 2)) {
+                alignedNeighbors += 1
+                maxAlignedCol = maxOf(maxAlignedCol, rightCol)
+            }
+        }
+        return if (alignedNeighbors >= 2) maxAlignedCol else paneRight
+    }
+
+    private fun paneContentRightColumn(line: TerminalLine, pane: PaneBounds): Int? {
+        val startOffset = TerminalLineGeometry.positionAtColumn(line, pane.leftColumn).textOffset
+        val endOffset = paneEndOffset(line, pane) ?: return null
+        var lastNonBlank = endOffset - 1
+        while (lastNonBlank >= startOffset && line.text[lastNonBlank].isWhitespace()) lastNonBlank -= 1
+        if (lastNonBlank < startOffset) return null
+        return TerminalLineGeometry.columnAtOffset(line, lastNonBlank + 1)
+    }
+
+    private fun looksLikeWrappedUrlContinuation(
+        prefixText: CharSequence,
+        openedWithParen: Boolean,
+        nextLine: TerminalLine,
+        continuation: PaintedToken,
+        pane: PaneBounds,
+    ): Boolean {
+        val openParens = unclosedParenthesisDepth(prefixText) + if (openedWithParen) 1 else 0
+        if (openParens > 0 && continuation.text.any { it.code < 0x80 }) return true
+        if (prefixText.isNotEmpty() && prefixText[prefixText.length - 1] in INCOMPLETE_URL_END_CHARS &&
+            continuation.text.any { it.code < 0x80 }
+        ) {
+            return true
+        }
+
+        val candidate = continuationUrlPrefix(continuation.text, openParens)
+        if (candidate.isEmpty() || !candidate.all { it.code in 0x21..0x7E }) return false
+
+        if (candidate.any { it in URL_STRUCTURAL_CHARS }) return true
+
+        if (isSoleTokenInPane(nextLine, continuation, pane)) {
+            val endsWithSentencePunct = continuation.text.last() in ".!?"
+            val startsUppercaseWord = candidate.length >= 2 &&
+                candidate[0].isUpperCase() &&
+                candidate.drop(1).all(Char::isLowerCase)
+            if (!(endsWithSentencePunct && startsUppercaseWord)) return true
+        }
+        return false
+    }
+
+    private fun continuationUrlPrefix(text: String, openParens: Int): String {
+        var depth = openParens
+        var end = 0
+        while (end < text.length && !isUrlBoundary(text[end])) {
+            when (text[end]) {
+                '(' -> depth += 1
+                ')' -> if (depth == 0) break else depth -= 1
+            }
+            end += 1
+        }
+        while (end > 0 && text[end - 1] in TRAILING_PUNCTUATION) end -= 1
+        return text.substring(0, end)
+    }
+
+    private fun isSoleTokenInPane(line: TerminalLine, token: PaintedToken, pane: PaneBounds): Boolean {
+        val endOffset = paneEndOffset(line, pane) ?: return false
+        if (token.end > endOffset) return false
+        val trailing = line.text.substring(token.end, endOffset).trim()
+        return trailing.isEmpty() || trailing.all { it in URL_BOUNDARIES }
+    }
+
+    private fun unclosedParenthesisDepth(text: CharSequence): Int {
+        var depth = 0
+        for (character in text) {
+            if (character == '(') depth += 1
+            else if (character == ')' && depth > 0) depth -= 1
+        }
+        return depth
+    }
+
     private data class PaintedLineSlice(
         val selectable: TerminalSelectableLine,
         val combinedStart: Int,
@@ -238,12 +502,11 @@ object TerminalLinkResolver {
         val style: TerminalStyle,
     )
 
-    private fun paintedTokens(line: TerminalLine, underlinedOnly: Boolean): List<PaintedToken> {
+    private fun paintedTokens(line: TerminalLine): List<PaintedToken> {
         val result = ArrayList<PaintedToken>()
         var offset = 0
-        val runs = if (underlinedOnly) line.runs else listOf(TerminalRun(line.text))
-        for (run in runs) {
-            if ((!underlinedOnly || run.style.underline) && run.hyperlink == null) {
+        for (run in line.runs) {
+            if (run.hyperlink == null) {
                 var local = 0
                 while (local < run.text.length) {
                     if (isUrlBoundary(run.text[local]) ||
@@ -488,9 +751,16 @@ object TerminalLinkResolver {
         }
 
     private const val MAX_PAINTED_LINK_ROWS = 256
+    private const val MAX_PADDED_WRAP_GAP = 8
+    private const val MIN_WIDE_PANE_WIDTH = 60
+    private const val MIN_INFERRED_WRAP_WIDTH = 48
+    private const val WRAP_WIDTH_SCAN_RADIUS = 8
     private const val MAX_PLAIN_URL_SCAN = TerminalLinkPolicy.MAX_OPEN_URI_LENGTH
     private const val MAX_WRAPPED_LINK_ROWS = 4_096
-    private const val URL_BOUNDARIES = "\"'<>[]{}，。；：！？、（）【】《》“”‘’"
+    private const val BOX_DIVIDERS = "│┃║"
+    private const val INCOMPLETE_URL_END_CHARS = "?&=%#:"
+    private const val URL_STRUCTURAL_CHARS = "/?&=%#_-:~@+"
+    private const val URL_BOUNDARIES = "\"'<>[]{}，。；：！？、（）【】《》“”‘’│┃║"
     private const val TRAILING_PUNCTUATION = ".,;:!?]}"
 }
 

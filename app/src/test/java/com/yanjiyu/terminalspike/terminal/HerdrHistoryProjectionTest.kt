@@ -11,6 +11,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HerdrHistoryProjectionTest {
+    @Test fun compactSidebarLeavesHistoryAlignedWithThePaneAndOutsideTheTabBar() {
+        for (top in listOf(true, false)) {
+            val fixture = Fixture(88, 34)
+            fixture.draw(buildString {
+                for (row in 1..34) append("\u001B[${row};4H│")
+                append("\u001B[34;2H»")
+                append("\u001B[${if (top) 1 else 34};5H tab \u001B[38;5;245m + \u001B[0m")
+            })
+            fixture.controller.publishHerdrHistory(fixture.history(84, 33))
+            val projected = requireNotNull(fixture.controller.herdrHistoryForDisplay())
+            assertEquals(4, projected.x)
+            assertEquals(if (top) 1 else 0, projected.y)
+            fixture.draw("\u001B[34;2H ")
+            assertNull(fixture.controller.herdrHistoryForDisplay())
+        }
+    }
+
     @Test fun groupedSidebarStillRequiresTheTabStripAndExactSurfaceSize() {
         val fixture = Fixture(88, 34)
         fixture.controller.publishHerdrHistory(fixture.history(62, 33))
