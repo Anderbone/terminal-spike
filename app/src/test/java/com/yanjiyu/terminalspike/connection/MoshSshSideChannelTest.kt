@@ -172,6 +172,100 @@ class MoshSshSideChannelTest {
         assertEquals(0, opens)
     }
 
+    @Test
+    fun backgroundExecReusesOneFreshSessionAcrossRepeatedPollsAndClosesItOnShutdown() {
+        var opens = 0
+        var execs = 0
+        var freshCloses = 0
+        val fresh = object : MoshSshExecSession by Session() {
+            override fun openExec(command: String): MoshExecChannel {
+                execs++
+                return FakeExecChannel()
+            }
+            override fun close() {
+                freshCloses++
+            }
+        }
+        val factory = factory(fresh, fresh, beforeOpen = { opens++ })
+        MoshSshSideChannel(Session(), configuration(), factory).use { owner ->
+            owner.openBackgroundExec("cmd1").close()
+            owner.openBackgroundExec("cmd2").close()
+            owner.openBackgroundExec("cmd3").close()
+            assertEquals(1, opens)
+            assertEquals(3, execs)
+            assertEquals(0, freshCloses)
+        }
+        assertEquals(1, opens)
+        assertEquals(1, freshCloses)
+    }
+
+    @Test
+    fun backgroundExecReplacesAFailedReplacementSession() {
+        var opens = 0
+        val firstCloses = intArrayOf(0)
+        val first = object : MoshSshExecSession {
+            private var calls = 0
+            override val numericAddress: InetAddress = InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, 1))
+            override fun openExec(command: String): MoshExecChannel {
+                calls++
+                if (calls == 1) return FakeExecChannel()
+                throw IOException("Replacement dropped")
+            }
+            override fun uploadPastedImage(fileName: String, source: InputStream): String = "/uploaded.png"
+            override fun close() { firstCloses[0]++ }
+        }
+        val secondCloses = intArrayOf(0)
+        val second = object : MoshSshExecSession {
+            override val numericAddress: InetAddress = InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, 1))
+            override fun openExec(command: String): MoshExecChannel = FakeExecChannel()
+            override fun uploadPastedImage(fileName: String, source: InputStream): String = "/uploaded.png"
+            override fun close() { secondCloses[0]++ }
+        }
+        val factory = object : MoshSshExecSessionFactory {
+            override suspend fun open(
+                config: SshConnectionConfig,
+                onPrompt: (HostIdentityPrompt) -> Unit,
+                onKeyboardInteractiveChallenge: (KeyboardInteractiveChallenge) -> Unit,
+                onRepositoryReady: (VerifyingHostKeyRepository) -> Unit,
+                registerConnectingSession: (AutoCloseable) -> Boolean,
+            ): MoshSshExecSession {
+                val next = if (opens++ == 0) first else second
+                check(registerConnectingSession(next))
+                return next
+            }
+        }
+        MoshSshSideChannel(Session(), configuration(), factory).use { owner ->
+            owner.openBackgroundExec("cmd1").close()
+            owner.openBackgroundExec("cmd2").close()
+            assertEquals(2, opens)
+            assertEquals(1, firstCloses[0])
+            assertEquals(0, secondCloses[0])
+        }
+        assertEquals(1, secondCloses[0])
+    }
+
+    @Test
+    fun backgroundExecAppliesCooldownAfterFailedReconnect() {
+        var opens = 0
+        var nowNanos = 1_000_000_000L
+        val factory = factory(
+            fresh = Session(),
+            pending = Lease(),
+            failure = IOException("Network down"),
+            beforeOpen = { opens++ },
+        )
+        MoshSshSideChannel(Session(), configuration(), factory, clockNanos = { nowNanos }).use { owner ->
+            assertThrows(IOException::class.java) { owner.openBackgroundExec("cmd1") }
+            assertEquals(1, opens)
+            nowNanos += 1_000_000_000L
+            assertThrows(IOException::class.java) { owner.openBackgroundExec("cmd2") }
+            assertEquals(1, opens)
+            nowNanos += 5_000_000_000L
+            assertThrows(IOException::class.java) { owner.openBackgroundExec("cmd3") }
+            assertEquals(2, opens)
+        }
+    }
+
     private fun owner(
         original: MoshSshExecSession,
         fresh: MoshSshExecSession,
@@ -226,6 +320,15 @@ class MoshSshSideChannelTest {
             closes++
             failure?.let { throw it }
         }
+    }
+
+    private class FakeExecChannel : MoshExecChannel {
+        override val stdout: InputStream = ByteArrayInputStream(ByteArray(0))
+        override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
+        override val isClosed: Boolean = true
+        override val exitStatus: Int = 0
+        override fun connect(timeoutMillis: Int) = Unit
+        override fun close() = Unit
     }
 
     private class Session(private val closeFailure: IOException? = null) : MoshSshExecSession {

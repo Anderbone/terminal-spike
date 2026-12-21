@@ -16,10 +16,107 @@ internal class MoshSshSideChannel(
     private val original: MoshSshExecSession,
     private val config: SshConnectionConfig,
     private val factory: MoshSshExecSessionFactory,
+    private val clockNanos: () -> Long = System::nanoTime,
 ) : MoshSshExecSession by original {
     private val lock = Any()
+    private val reconnectLock = Any()
     private var closed = false
     private val connecting = mutableSetOf<AutoCloseable>()
+    private var backgroundReplacement: MoshSshExecSession? = null
+    private var lastBackgroundReconnectFailureNanos = 0L
+    private var hasBackgroundReconnectFailure = false
+
+    override fun openBackgroundExec(command: String): MoshExecChannel {
+        val current = synchronized(lock) {
+            check(!closed) { "The Mosh session is closed." }
+            backgroundReplacement ?: original
+        }
+        return try {
+            current.openExec(command)
+        } catch (error: Exception) {
+            if (error is CancellationException || error is InterruptedException ||
+                !config.authentication.canReloadForSideChannel()
+            ) throw error
+            val fresh = acquireBackgroundReplacement(failed = current, originalError = error)
+            fresh.openExec(command)
+        }
+    }
+
+    private fun acquireBackgroundReplacement(
+        failed: MoshSshExecSession,
+        originalError: Exception,
+    ): MoshSshExecSession {
+        synchronized(reconnectLock) {
+            synchronized(lock) {
+                check(!closed) { "The Mosh session is closed." }
+                val active = backgroundReplacement ?: original
+                if (active !== failed) return active
+                if (hasBackgroundReconnectFailure &&
+                    clockNanos() - lastBackgroundReconnectFailureNanos < BACKGROUND_RECONNECT_COOLDOWN_NANOS
+                ) {
+                    throw originalError
+                }
+            }
+            var pending: AutoCloseable? = null
+            var opened: MoshSshExecSession? = null
+            val installed = try {
+                opened = runBlocking {
+                    factory.open(
+                        config = SshConnectionConfig(
+                            host = config.host,
+                            port = config.port,
+                            username = config.username,
+                            authentication = config.authentication,
+                            keepaliveIntervalSeconds = config.keepaliveIntervalSeconds,
+                        ),
+                        onPrompt = { error("Reconnect the terminal to verify the SSH host identity.") },
+                        onKeyboardInteractiveChallenge = {
+                            error("Reconnect the terminal to answer the SSH authentication challenge.")
+                        },
+                        onRepositoryReady = {},
+                        registerConnectingSession = { resource ->
+                            synchronized(lock) {
+                                if (closed) false else {
+                                    pending = resource
+                                    connecting.add(resource)
+                                    true
+                                }
+                            }
+                        },
+                    )
+                }
+                val fresh = checkNotNull(opened) { "The Mosh SSH connection was cancelled." }
+                val stale = synchronized(lock) {
+                    pending?.let(connecting::remove)
+                    if (closed) {
+                        fresh
+                    } else {
+                        hasBackgroundReconnectFailure = false
+                        val previous = backgroundReplacement
+                        backgroundReplacement = fresh
+                        previous
+                    }
+                }
+                stale?.let { runCatching { it.close() } }
+                synchronized(lock) { check(!closed) { "The Mosh session is closed." } }
+                fresh
+            } catch (error: Exception) {
+                val registered = synchronized(lock) {
+                    hasBackgroundReconnectFailure = true
+                    lastBackgroundReconnectFailureNanos = clockNanos()
+                    pending?.also(connecting::remove)
+                }
+                if (registered === opened) {
+                    runCatching { opened?.close() }
+                } else {
+                    runCatching { registered?.close() }
+                    runCatching { opened?.close() }
+                }
+                throw error
+            }
+            return installed
+        }
+    }
 
     override fun <T> withLiveProjectSession(operation: (MoshSshExecSession) -> T): T {
         synchronized(lock) { check(!closed) { "The Mosh session is closed." } }
@@ -119,19 +216,22 @@ internal class MoshSshSideChannel(
     }
 
     override fun close() {
-        val pending = synchronized(lock) {
+        val (pending, replacement) = synchronized(lock) {
             if (closed) return
             closed = true
-            connecting.toList().also { connecting.clear() }
+            connecting.toList().also { connecting.clear() } to
+                backgroundReplacement.also { backgroundReplacement = null }
         }
         try {
             pending.forEach { runCatching { it.close() } }
+            replacement?.let { runCatching { it.close() } }
         } finally {
             original.close()
         }
     }
 
     private companion object {
+        const val BACKGROUND_RECONNECT_COOLDOWN_NANOS = 5_000_000_000L
         val PROJECT_PROBE_LIMITS = MoshExecLimits(
             channelConnectTimeoutMillis = 5_000,
             totalTimeoutMillis = 5_000,
