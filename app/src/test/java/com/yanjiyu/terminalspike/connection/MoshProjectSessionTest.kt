@@ -46,9 +46,12 @@ class MoshProjectSessionTest {
             assertEquals("codex", context.agentId)
             assertEquals("low", context.reasoningEffort)
             assertEquals(1, opens)
-            assertTrue(sessions.single().closed)
+            assertFalse("Background replacement stays open for reuse until Mosh ends", sessions.single().closed)
+            assertTrue(it.captureInputContext().observationAvailable)
+            assertEquals("Subsequent metadata polls must reuse the live replacement", 1, opens)
             assertFalse(commands.any { command -> command.contains("mosh-server") || command.contains("'attach'") })
         }
+        assertTrue("Closing the Mosh session must close the background replacement", sessions.single().closed)
     }
 
     @Test fun healthyEffortObservationReusesTheAuthenticatedConnection() {
@@ -57,7 +60,7 @@ class MoshProjectSessionTest {
             assertTrue(context.observationAvailable)
             assertEquals("low", context.reasoningEffort)
             assertEquals(0, opens)
-            assertEquals(1, commands.count { command -> command == "/bin/sh -c :" })
+            assertEquals(0, commands.count { command -> command == "/bin/sh -c :" })
         }
     }
 

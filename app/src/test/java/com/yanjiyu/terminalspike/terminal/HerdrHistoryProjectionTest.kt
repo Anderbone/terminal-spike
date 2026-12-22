@@ -57,6 +57,47 @@ class HerdrHistoryProjectionTest {
         }
     }
 
+    @Test fun groupedSidebarProjectsWhenCollapseGlyphSharesStyleWithAdjacentSidebarCells() {
+        // Real Herdr 0.9.5 grouped sidebar with show_agent_usage / scrolled dim row can emit
+        // overlay0 text immediately before «, merging them into one TerminalRun wider than 1 cell.
+        val fixture = Fixture(105, 37)
+        fixture.draw(buildString {
+            append("\u001B[2J\u001B[H\u001B[38;5;244m1d ↻3h                           «\u001B[0m")
+            append("\u001B[1;35H tab \u001B[38;5;245m + \u001B[0m")
+        })
+        fixture.controller.publishHerdrHistory(fixture.history(71, 36))
+        val projected = requireNotNull(fixture.controller.herdrHistoryForDisplay())
+        assertEquals(34, projected.x)
+        assertEquals(1, projected.y)
+        assertEquals(71, projected.columns)
+        assertEquals(36, projected.rows)
+    }
+
+    @Test fun bottomRowPlusBadgeDoesNotBreakTopTabProjectionInDesktopOrMobileLayouts() {
+        val desktop = Fixture(105, 37)
+        desktop.draw(buildString {
+            append("\u001B[2J\u001B[H usage · used\u001B[1;34H\u001B[38;5;244m«\u001B[0m")
+            append("\u001B[1;35H tab \u001B[38;5;245m + \u001B[0m")
+            // Pane footer or diff line at the bottom row can emit a single-cell styled '+'
+            append("\u001B[37;36H\u001B[32m+\u001B[0m12 -3")
+        })
+        desktop.controller.publishHerdrHistory(desktop.history(71, 36))
+        val desktopProjected = requireNotNull(desktop.controller.herdrHistoryForDisplay())
+        assertEquals(34, desktopProjected.x)
+        assertEquals(1, desktopProjected.y)
+
+        val mobile = Fixture(44, 30)
+        mobile.draw(buildString {
+            append("\u001B[2J\u001B[H tab one \u001B[1;16H\u001B[32m + \u001B[0m")
+            append("\u001B[3;1Hstatus                            │ switch")
+            append("\u001B[30;1H\u001B[32m+\u001B[0m12 lines")
+        })
+        mobile.controller.publishHerdrHistory(mobile.history(44, 27))
+        val mobileProjected = requireNotNull(mobile.controller.herdrHistoryForDisplay())
+        assertEquals(0, mobileProjected.x)
+        assertEquals(3, mobileProjected.y)
+    }
+
     @Test fun anIncompatibleClientReadDuringChromeRedrawCannotReplaceTheEstablishedSource() {
         val fixture = Fixture()
         fixture.desktop(0)

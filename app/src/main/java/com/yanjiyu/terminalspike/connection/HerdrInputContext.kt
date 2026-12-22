@@ -57,7 +57,7 @@ internal fun captureHerdrInputContext(
             x + columns <= 500 && y + rows <= 500
         ) HerdrPiScrollPane(x, y, columns, rows) else null
     } else null
-    val agentId = names.firstOrNull { it in setOf("codex", "claude", "pi", "opencode") }.orEmpty()
+    val agentId = names.firstOrNull { it in setOf("codex", "claude", "pi", "opencode", "agy") }.orEmpty()
     val scrollOffset = ((pane["scroll"] as? JsonObject)?.get("offset_from_bottom") as? JsonPrimitive)?.intOrNull
     val effort = if (agentId == "codex" && (scrollOffset == null || scrollOffset == 0)) runCatching {
         val command = (listOf(choice.executable, "--session", choice.sessionName, "pane", "read", paneId,

@@ -20,6 +20,13 @@ internal data class TerminalTypefaces(
     val boldItalic: Typeface,
     /** Used only by the API 26-28 renderer; API 29+ typefaces already contain this fallback. */
     val legacySymbolFallback: Typeface?,
+    /**
+     * Used by the API 26-28 renderer and API 29+ system-monospace, where Noto Sans Symbols 2
+     * cannot be prepended ahead of the system monospace family because it includes ASCII keycap
+     * digits/space glyphs. API 29+ bundled and custom typefaces include it directly in the
+     * native fallback chain.
+     */
+    val unicodeSymbolFallback: Typeface? = null,
 )
 
 /**
@@ -101,19 +108,23 @@ internal object TerminalTypefaceRegistry {
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun api29Set(context: Context, primary: FontFamily): TerminalTypefaces {
         val symbols = symbolFamily(context)
+        val unicodeSymbols = unicodeSymbolFamily(context)
         return TerminalTypefaces(
-            normal = buildTypeface(primary, symbols, NORMAL_WEIGHT, FontStyle.FONT_SLANT_UPRIGHT),
-            bold = buildTypeface(primary, symbols, BOLD_WEIGHT, FontStyle.FONT_SLANT_UPRIGHT),
-            italic = buildTypeface(primary, symbols, NORMAL_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
-            boldItalic = buildTypeface(primary, symbols, BOLD_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
+            normal = buildTypeface(primary, symbols, unicodeSymbols, NORMAL_WEIGHT, FontStyle.FONT_SLANT_UPRIGHT),
+            bold = buildTypeface(primary, symbols, unicodeSymbols, BOLD_WEIGHT, FontStyle.FONT_SLANT_UPRIGHT),
+            italic = buildTypeface(primary, symbols, unicodeSymbols, NORMAL_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
+            boldItalic = buildTypeface(primary, symbols, unicodeSymbols, BOLD_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
             legacySymbolFallback = null,
+            unicodeSymbolFallback = null,
         )
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun api29SystemSet(context: Context): TerminalTypefaces {
-        // The symbols-only font has no ASCII glyphs, so Android immediately falls through to the
-        // named system monospace family for ordinary text while retaining deterministic PUA glyphs.
+        // The Nerd symbols-only font has no ASCII glyphs, so Android immediately falls through to
+        // the named system monospace family for ordinary text while retaining deterministic PUA
+        // glyphs. Noto Sans Symbols 2 includes ASCII keycap digits/space, so system-monospace
+        // keeps it as an explicit symbol fallback instead of prepending it ahead of monospace.
         val symbols = symbolFamily(context)
         fun style(weight: Int, slant: Int): Typeface = Typeface.CustomFallbackBuilder(symbols)
             .setSystemFallback(SYSTEM_MONOSPACE_FAMILY)
@@ -125,6 +136,10 @@ internal object TerminalTypefaceRegistry {
             italic = style(NORMAL_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
             boldItalic = style(BOLD_WEIGHT, FontStyle.FONT_SLANT_ITALIC),
             legacySymbolFallback = null,
+            unicodeSymbolFallback = ResourcesCompat.getFont(
+                context,
+                R.font.noto_sans_symbols_2_regular,
+            ),
         )
     }
 
@@ -132,10 +147,12 @@ internal object TerminalTypefaceRegistry {
     private fun buildTypeface(
         primary: FontFamily,
         symbols: FontFamily,
+        unicodeSymbols: FontFamily,
         weight: Int,
         slant: Int,
     ): Typeface = Typeface.CustomFallbackBuilder(primary)
         .addCustomFallback(symbols)
+        .addCustomFallback(unicodeSymbols)
         .setSystemFallback(SYSTEM_MONOSPACE_FAMILY)
         .setStyle(FontStyle(weight, slant))
         .build()
@@ -143,6 +160,13 @@ internal object TerminalTypefaceRegistry {
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun symbolFamily(context: Context): FontFamily = FontFamily.Builder(
         Font.Builder(context.applicationContext.resources, R.font.symbols_nerd_font_mono_regular)
+            .setWeight(NORMAL_WEIGHT)
+            .build(),
+    ).build()
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun unicodeSymbolFamily(context: Context): FontFamily = FontFamily.Builder(
+        Font.Builder(context.applicationContext.resources, R.font.noto_sans_symbols_2_regular)
             .setWeight(NORMAL_WEIGHT)
             .build(),
     ).build()
@@ -155,6 +179,10 @@ internal object TerminalTypefaceRegistry {
         legacySymbolFallback = ResourcesCompat.getFont(
             context,
             R.font.symbols_nerd_font_mono_regular,
+        ),
+        unicodeSymbolFallback = ResourcesCompat.getFont(
+            context,
+            R.font.noto_sans_symbols_2_regular,
         ),
     )
 

@@ -42,6 +42,30 @@ internal class MoshSshSideChannel(
         }
     }
 
+    override fun runBackgroundExec(command: String, limits: MoshExecLimits): BoundedExecOutput {
+        val current = synchronized(lock) {
+            check(!closed) { "The Mosh session is closed." }
+            backgroundReplacement ?: original
+        }
+        return try {
+            readBoundedExecOutput(current.openExec(command), limits)
+        } catch (error: Exception) {
+            if (error is CancellationException || error is InterruptedException ||
+                (error is MoshBootstrapException && error.failure == MoshBootstrapFailure.OUTPUT_LIMIT) ||
+                !config.authentication.canReloadForSideChannel()
+            ) throw error
+            val fresh = acquireBackgroundReplacement(failed = current, originalError = error)
+            readBoundedExecOutput(fresh.openExec(command), limits)
+        }
+    }
+
+    override fun clearBackgroundReconnectCooldown() {
+        synchronized(lock) {
+            hasBackgroundReconnectFailure = false
+            lastBackgroundReconnectFailureNanos = 0L
+        }
+    }
+
     private fun acquireBackgroundReplacement(
         failed: MoshSshExecSession,
         originalError: Exception,
@@ -119,11 +143,14 @@ internal class MoshSshSideChannel(
     }
 
     override fun <T> withLiveProjectSession(operation: (MoshSshExecSession) -> T): T {
-        synchronized(lock) { check(!closed) { "The Mosh session is closed." } }
+        val active = synchronized(lock) {
+            check(!closed) { "The Mosh session is closed." }
+            backgroundReplacement ?: original
+        }
         try {
             // Only this harmless probe may be retried. Never replay workspace creation after
             // a lost response: the host may already have applied it.
-            readBoundedExecOutput(original.openExec("/bin/sh -c :"), PROJECT_PROBE_LIMITS).use {
+            readBoundedExecOutput(active.openExec("/bin/sh -c :"), PROJECT_PROBE_LIMITS).use {
                 check(it.exitStatus == 0) { "The SSH side channel is unavailable." }
             }
         } catch (error: Exception) {
@@ -133,7 +160,7 @@ internal class MoshSshSideChannel(
             return withFreshSession(operation)
         }
         synchronized(lock) { check(!closed) { "The Mosh session is closed." } }
-        return operation(original)
+        return operation(active)
     }
 
     override fun uploadPastedImage(fileName: String, source: InputStream): String {

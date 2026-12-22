@@ -370,6 +370,10 @@ internal class MoshConnection(
             ) {
                 return
             }
+            if (snapshot.isOnline && attempt.lastOnlineConnectivityGeneration != snapshot.connectivityGeneration) {
+                attempt.lastOnlineConnectivityGeneration = snapshot.connectivityGeneration
+                attempt.sshSideChannel?.clearBackgroundReconnectCooldown()
+            }
             attempt.networkHintJob?.cancel()
             attempt.controlScope.launch(start = CoroutineStart.LAZY) {
                 val sessionId = synchronized(lock) {
@@ -1025,6 +1029,7 @@ private class ActiveMoshConnection(
     @Volatile var eventJob: Job? = null
     @Volatile var resizeJob: Job? = null
     @Volatile var networkHintJob: Job? = null
+    @Volatile var lastOnlineConnectivityGeneration: Long = -1L
     @Volatile var pendingResize: TerminalSize? = null
 }
 

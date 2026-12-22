@@ -66,6 +66,20 @@ class HerdrInputContextTest {
         assertEquals(TerminalInputContext("herdr/work ' quoted/w6:pC/term1", true, agentId = "codex", reasoningEffort = "medium"), result)
     }
 
+    @Test fun focusedAgyReportsAgentIdentityAndProcessId() {
+        val result = captureHerdrInputContext({ command ->
+            val output = response(command, name = "agy", paneId = "w4W:pN")
+            output.copy(stdout = output.stdout.toString(Charsets.UTF_8)
+                .replace("\"agent\":\"codex\"", "\"agent\":\"agy\"")
+                .replace("\"name\":\"agy\"", "\"name\":\"agy\",\"pid\":2583623")
+                .toByteArray())
+        }, choice)
+        assertEquals(
+            TerminalInputContext("herdr/work ' quoted/w4W:pN/term1", true, agentId = "agy", agentProcessId = 2583623L),
+            result,
+        )
+    }
+
     @Test fun unavailableFooterLeavesEffortUnknownWithoutLosingAgentIdentity() {
         val context = captureHerdrInputContext({ command ->
             if ("'read'" in command) TmuxExecOutput(byteArrayOf(), 1) else response(command)

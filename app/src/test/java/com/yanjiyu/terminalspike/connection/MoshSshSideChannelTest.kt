@@ -266,6 +266,97 @@ class MoshSshSideChannelTest {
         }
     }
 
+    @Test
+    fun runBackgroundExecRecoversWhenHalfOpenChannelConnectFails() {
+        var opens = 0
+        val staleChannel = object : MoshExecChannel {
+            override val stdout: InputStream = ByteArrayInputStream(ByteArray(0))
+            override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
+            override val isClosed: Boolean = false
+            override val exitStatus: Int = -1
+            override fun connect(timeoutMillis: Int) = throw IOException("Half-open socket timed out")
+            override fun close() = Unit
+        }
+        val original = object : MoshSshExecSession by Session() {
+            override fun openExec(command: String): MoshExecChannel = staleChannel
+        }
+        val fresh = object : MoshSshExecSession by Session() {
+            override fun openExec(command: String): MoshExecChannel = object : MoshExecChannel {
+                override val stdout: InputStream = ByteArrayInputStream("ok\n".toByteArray())
+                override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
+                override val isClosed: Boolean = true
+                override val exitStatus: Int = 0
+                override fun connect(timeoutMillis: Int) = Unit
+                override fun close() = Unit
+            }
+        }
+        val factory = factory(fresh, fresh, beforeOpen = { opens++ })
+        MoshSshSideChannel(original, configuration(), factory).use { owner ->
+            owner.runBackgroundExec("herdr pane layout", MoshExecLimits()).use { output ->
+                assertEquals(0, output.exitStatus)
+                assertEquals("ok\n", output.stdout.toString(Charsets.UTF_8))
+            }
+            owner.runBackgroundExec("herdr pane get", MoshExecLimits()).use { output ->
+                assertEquals(0, output.exitStatus)
+            }
+            assertEquals("Replacement must be acquired once and reused", 1, opens)
+        }
+    }
+
+    @Test
+    fun clearBackgroundReconnectCooldownAllowsImmediateRecoveryAfterNetworkReturns() {
+        var opens = 0
+        var shouldFail = true
+        val fresh = object : MoshSshExecSession by Session() {
+            override fun openExec(command: String): MoshExecChannel = FakeExecChannel()
+        }
+        val factory = object : MoshSshExecSessionFactory {
+            override suspend fun open(
+                config: SshConnectionConfig,
+                onPrompt: (HostIdentityPrompt) -> Unit,
+                onKeyboardInteractiveChallenge: (KeyboardInteractiveChallenge) -> Unit,
+                onRepositoryReady: (VerifyingHostKeyRepository) -> Unit,
+                registerConnectingSession: (AutoCloseable) -> Boolean,
+            ): MoshSshExecSession {
+                opens++
+                if (shouldFail) throw IOException("Offline")
+                check(registerConnectingSession(fresh))
+                return fresh
+            }
+        }
+        MoshSshSideChannel(Session(), configuration(), factory, clockNanos = { 1_000_000_000L }).use { owner ->
+            assertThrows(IOException::class.java) { owner.runBackgroundExec("cmd1", MoshExecLimits()) }
+            assertEquals(1, opens)
+            shouldFail = false
+            owner.clearBackgroundReconnectCooldown()
+            owner.runBackgroundExec("cmd2", MoshExecLimits()).use { assertEquals(0, it.exitStatus) }
+            assertEquals(2, opens)
+        }
+    }
+
+    @Test
+    fun withLiveProjectSessionReusesActiveBackgroundReplacementInsteadOfOpeningAnotherSession() {
+        var opens = 0
+        var freshCloses = 0
+        val fresh = object : MoshSshExecSession by Session() {
+            override fun openExec(command: String): MoshExecChannel = FakeExecChannel()
+            override fun close() { freshCloses++ }
+        }
+        val factory = factory(fresh, fresh, beforeOpen = { opens++ })
+        MoshSshSideChannel(Session(), configuration(), factory).use { owner ->
+            owner.runBackgroundExec("poll", MoshExecLimits()).close()
+            assertEquals(1, opens)
+            val result = owner.withLiveProjectSession { session ->
+                assertSame(fresh, session)
+                "ok"
+            }
+            assertEquals("ok", result)
+            assertEquals("Live replacement must be reused without a second SSH handshake", 1, opens)
+            assertEquals(0, freshCloses)
+        }
+        assertEquals(1, freshCloses)
+    }
+
     private fun owner(
         original: MoshSshExecSession,
         fresh: MoshSshExecSession,

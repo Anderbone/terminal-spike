@@ -27,6 +27,15 @@ class TerminalTypefaceRegistryTest {
                 requireNotNull(family.legacySymbolFallback)
             }
             assertTrue(fontId, Paint().apply { typeface = symbolTypeface }.hasGlyph("\uE0B0"))
+            val unicodeSymbolTypeface = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                fontId != TerminalRendererProfile.SYSTEM_MONOSPACE_FONT_ID
+            ) {
+                family.normal
+            } else {
+                requireNotNull(family.unicodeSymbolFallback)
+            }
+            assertTrue(fontId, Paint().apply { typeface = unicodeSymbolTypeface }.hasGlyph("\u23F5"))
         }
     }
 }

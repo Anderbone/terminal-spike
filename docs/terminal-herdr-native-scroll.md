@@ -1,5 +1,53 @@
 # Native scrolling for transcript panes inside Herdr
 
+## 2026-12-22: long-lived Mosh side-channel recovery, grouped chrome and streaming agy snapshots
+
+User RED: smooth scrolling works briefly after an update, then degrades back to
+row-based movement after hours or days of use in `agy` (and similarly for
+`claude`/`codex`). Read-only host inspection confirmed three multi-hour Mosh
+clients (`5h–26.5h`) on `herdr 0.9.5` (`grouped_sidebar=true`,
+`sidebar_width=34`, `show_agent_usage=true`), five inline `agy` panes with
+`max_offset_from_bottom` 124–565, and `sshd` logs showing the phone repeatedly
+reconnecting every ~30s after its bootstrap SSH TCP session expired.
+
+Four root causes are repaired with failing-before/passing-after JVM regressions:
+
+- `MoshSshSideChannel.runBackgroundExec` now wraps both `openExec` and
+  `readBoundedExecOutput` (`channel.connect()` and reads), so half-open TCP
+  failures immediately replace the stale side-channel session instead of
+  stalling until JSch keepalive expiry. `OUTPUT_LIMIT` errors do not trigger
+  reconnects. `MoshConnection.updateNetworkHint` clears the reconnect cooldown
+  on online connectivity changes, and `withLiveProjectSession`,
+  `captureHerdrAgentStates`, and read-only tmux polling share the live
+  replacement.
+- `HerdrNavigationChrome.sidebarColumns` locates grouped sidebar `«` by cell
+  column even when adjacent `overlay0` sidebar cells merge into the same
+  `TerminalRun`. Mobile `hasTopTabs` inspects only row zero, and desktop
+  `tabRows` prefers a unique three-cell `" + "` control when pane footers or
+  diffs emit a single-cell `+` on the bottom row.
+- `readHerdrPaneHistory` accepts monotonic `max_offset_from_bottom` growth
+  during a read when `offset_from_bottom == 0` and `viewport_rows` is
+  unchanged, so actively streaming `agy`/`claude`/`codex` panes no longer
+  discard valid atomic snapshots on every poll. Shrinking scrollback, changed
+  remote offsets, resizes and revision changes still retry.
+- `captureHerdrInputContext` now includes `agy` in `agentId`.
+
+Verification: `scripts/verify-android.sh` passed (exact Android test contract,
+469 host tooling tests in 236s, 448 Gradle tasks in 187s, JVM app/API/core
+1,811/11/8 with zero failures/errors/skips, debug/release lint/APK/AAB,
+AndroidTest and Benchmark assembly). Debug APK SHA-256:
+`e6f03eaed6a029bf3ab43721fde951d8c49f167fcc7f01c7ca7619a5c3d7ebbe`. A
+payload-identical copy signed with the matching `946b2b` backup debug key
+(SHA-256 `e63cbb24678d54ba6f4c64547b611c8372c88f53feed3f6e40fb94a22515a6e9`,
+leaving `~/.android/debug.keystore` and app data untouched) was full-installed
+with `--no-incremental -r` on model-verified `SM-F976B`
+`adb-RFGL80WYDZW-QnawRi._adb-tls-connect._tcp`; cold launch returned
+`Status: ok` (517 ms), `MainActivity` was `topResumedActivity` with keyguard
+`showing=false`, and the installed APK SHA-256 matched. No tests or gestures
+ran on the foldable; authorized old-phone execution and user workflow
+confirmation remain pending. A consolidated Chinese architecture and history
+guide is maintained in `obsidian/notes/smooth-scroll-complete-guide.md`.
+
 ## 2026-11-07: long wrapped history and grouped desktop sidebar
 
 The user's new 37.857-second recording still contains both continuous motion and

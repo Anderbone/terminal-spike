@@ -54,7 +54,7 @@ This project includes or resolves the following third-party software:
 - mwiede JSch 2.28.3, including its JZlib and jBCrypt portions — Revised BSD and ISC licences reproduced below.
 - Bouncy Castle Provider 1.85 — Bouncy Castle Licence (MIT-style) reproduced below.
 - Ayu Dark, One Dark, Dracula, Nord, Solarized Dark/Light, Gruvbox Dark, Tokyo Night, and Catppuccin Mocha named terminal palette inputs — MIT; immutable source details and attributions are reproduced below.
-- Source Code Pro 2.042, JetBrains Mono 2.304, IBM Plex Mono 2.5.0/font 2.005, and Cascadia Mono 2407.24 — SIL Open Font License 1.1.
+- Source Code Pro 2.042, JetBrains Mono 2.304, IBM Plex Mono 2.5.0/font 2.005, Cascadia Mono 2407.24, and Noto Sans Symbols 2 2.008 — SIL Open Font License 1.1.
 - Symbols Nerd Font Mono 3.5.0 — a mixed-licence compiled fallback font; component licences and attributions are reproduced below and must not be summarized as MIT-only.
 - Gradle Wrapper — Apache License 2.0.
 - JUnit 4 — Eclipse Public License 1.0.
@@ -188,6 +188,8 @@ application or terminal output under the OFL.
 - Cascadia Mono Regular and Bold 2407.24: Copyright © 2019–present Microsoft Corporation, with
   Reserved Font Name “Cascadia Code”. Cascadia Code is a trademark of the Microsoft group of
   companies.
+- Noto Sans Symbols 2 Regular 2.008: Copyright 2022 The Noto Project Authors
+  (<https://github.com/notofonts/symbols>).
 
 Exact filenames, release assets, tag commits, sizes, and SHA-256 values are recorded in
 `docs/DEPENDENCIES.md` and enforced by `scripts/verify-bundled-fonts.sh`.

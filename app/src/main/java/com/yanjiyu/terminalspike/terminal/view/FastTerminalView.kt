@@ -119,6 +119,10 @@ class FastTerminalView @JvmOverloads constructor(
     private var legacySymbolBoldTypeface: Typeface? = null
     private var legacySymbolItalicTypeface: Typeface? = null
     private var legacySymbolBoldItalicTypeface: Typeface? = null
+    private var unicodeSymbolNormalTypeface: Typeface? = null
+    private var unicodeSymbolBoldTypeface: Typeface? = null
+    private var unicodeSymbolItalicTypeface: Typeface? = null
+    private var unicodeSymbolBoldItalicTypeface: Typeface? = null
     private val scroller = OverScroller(context)
     private val herdrScroll = HerdrNativeScroll(context)
     private var herdrGestureRemote = false
@@ -666,7 +670,10 @@ class FastTerminalView @JvmOverloads constructor(
         textPaint.isStrikeThruText = run.style.strikethrough
     }
 
-    /** API 29+ uses a native custom fallback chain; this path keeps API 26-28 useful. */
+    /**
+     * API 29+ bundled/custom fonts use a native custom fallback chain; this path keeps API 26-28
+     * Nerd/Unicode symbols and API 29+ system-monospace Unicode symbols useful.
+     */
     private fun drawLegacySymbolFallback(
         canvas: Canvas,
         run: TerminalRun,
@@ -677,14 +684,20 @@ class FastTerminalView @JvmOverloads constructor(
         background: Int,
     ) {
         val renderBold = run.style.bold && appliedRendererProfile?.boldRenderingEnabled != false
-        val symbolTypeface = when {
+        val nerdTypeface = when {
             renderBold && run.style.italic -> legacySymbolBoldItalicTypeface
             renderBold -> legacySymbolBoldTypeface
             run.style.italic -> legacySymbolItalicTypeface
             else -> legacySymbolNormalTypeface
-        } ?: return
+        }
+        val unicodeTypeface = when {
+            renderBold && run.style.italic -> unicodeSymbolBoldItalicTypeface
+            renderBold -> unicodeSymbolBoldTypeface
+            run.style.italic -> unicodeSymbolItalicTypeface
+            else -> unicodeSymbolNormalTypeface
+        }
+        if (nerdTypeface == null && unicodeTypeface == null) return
         val previousTypeface = textPaint.typeface
-        textPaint.typeface = symbolTypeface
         val text = run.rendering?.text ?: run.text
         var index = 0
         var cellOffset = 0
@@ -692,13 +705,20 @@ class FastTerminalView @JvmOverloads constructor(
             val codePoint = text.codePointAt(index)
             val characterCount = Character.charCount(codePoint)
             val cellCount = TerminalCellWidth.of(codePoint).coerceAtLeast(0)
-            if (isNerdSymbolCodePoint(codePoint) && cellCount > 0) {
+            val fallbackTypeface = when {
+                cellCount <= 0 -> null
+                nerdTypeface != null && isNerdSymbolCodePoint(codePoint) -> nerdTypeface
+                unicodeTypeface != null && isUnicodeSymbolFallbackCodePoint(codePoint) -> unicodeTypeface
+                else -> null
+            }
+            if (fallbackTypeface != null) {
                 val left = runStartX + (run.rendering?.columnAtOffset(index) ?: cellOffset) * cellWidthPx
                 val right = left + cellCount * cellWidthPx
                 fillPaint.color = background
                 canvas.drawRect(left, rowTop, right, rowTop + lineHeightPx, fillPaint)
                 canvas.save()
                 canvas.clipRect(left, rowTop, right, rowTop + lineHeightPx)
+                textPaint.typeface = fallbackTypeface
                 canvas.drawText(text, index, index + characterCount, left, baseline, textPaint)
                 canvas.restore()
             }
@@ -717,6 +737,9 @@ class FastTerminalView @JvmOverloads constructor(
             codePoint == 0x26A1 ||
             codePoint in 0x276C..0x2771 ||
             codePoint == 0x2B58
+
+    private fun isUnicodeSymbolFallbackCodePoint(codePoint: Int): Boolean =
+        codePoint in 0x23E9..0x23FA
 
     private fun drawSelection(canvas: Canvas, controller: TerminalController) {
         val segments = selection.segments(selectionSource() ?: controller)
@@ -827,6 +850,16 @@ class FastTerminalView @JvmOverloads constructor(
             Typeface.create(it, Typeface.ITALIC)
         }
         legacySymbolBoldItalicTypeface = typefaces.legacySymbolFallback?.let {
+            Typeface.create(it, Typeface.BOLD_ITALIC)
+        }
+        unicodeSymbolNormalTypeface = typefaces.unicodeSymbolFallback
+        unicodeSymbolBoldTypeface = typefaces.unicodeSymbolFallback?.let {
+            Typeface.create(it, Typeface.BOLD)
+        }
+        unicodeSymbolItalicTypeface = typefaces.unicodeSymbolFallback?.let {
+            Typeface.create(it, Typeface.ITALIC)
+        }
+        unicodeSymbolBoldItalicTypeface = typefaces.unicodeSymbolFallback?.let {
             Typeface.create(it, Typeface.BOLD_ITALIC)
         }
         textPaint.typeface = normalTypeface

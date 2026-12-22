@@ -18,7 +18,7 @@ internal object HerdrNavigationChrome {
         }
         // The two-row mobile header remains present behind its switcher. Only the
         // live Switch affordance permits an overlay; close/× means it is covered.
-        val hasTopTabs = tabRows(screen, 0, rows).singleOrNull() == 0
+        val hasTopTabs = hasTabStrip(screen[0], 0)
         for (top in mobileBarTops(rows, hasTopTabs)) {
             val header = screen[top + 1]
             val firstDivider = header.text.indexOf('│')
@@ -58,9 +58,8 @@ internal object HerdrNavigationChrome {
     private const val COMPACT_SIDEBAR_COLUMNS = 4
 
     private fun hasGlyphAt(line: TerminalLine, column: Int, glyph: Char): Boolean {
-        val offset = TerminalLineGeometry.positionAtColumn(line, column).textOffset
-        return line.text.getOrNull(offset) == glyph &&
-            TerminalLineGeometry.columnAtOffset(line, offset) == column
+        val position = TerminalLineGeometry.positionAtColumn(line, column)
+        return position.column == column && line.text.getOrNull(position.textOffset) == glyph
     }
 
     fun swipeTarget(
@@ -80,7 +79,7 @@ internal object HerdrNavigationChrome {
     fun switcherOpen(screen: List<TerminalLine>, columns: Int, rows: Int): Pair<Int, Int>? {
         val area = outputArea(screen, columns, rows) ?: return null
         if (area.x != 0 || area.rows >= rows - 1) return null
-        val hasTopTabs = tabRows(screen, 0, rows).singleOrNull() == 0
+        val hasTopTabs = hasTabStrip(screen[0], 0)
         for (top in mobileBarTops(rows, hasTopTabs)) {
             val header = screen[top + 1]
             val divider = header.text.indexOf('│')
@@ -101,7 +100,7 @@ internal object HerdrNavigationChrome {
     /** Visible switcher body, excluding its navigation bar and horizontal rule. */
     private fun mobileSwitcherBody(screen: List<TerminalLine>, columns: Int, rows: Int): IntRange? {
         if (screen.size != rows || rows < 4) return null
-        val hasTopTabs = tabRows(screen, 0, rows).singleOrNull() == 0
+        val hasTopTabs = hasTabStrip(screen[0], 0)
         for (top in mobileBarTops(rows, hasTopTabs)) {
             val first = screen[top].text.split('│')
             val second = screen[top + 1].text.split('│')
@@ -129,7 +128,7 @@ internal object HerdrNavigationChrome {
     ): Pair<Int, Int>? {
         if (column !in 0 until columns || row != 0 ||
             mobileSwitcherBody(screen, columns, rows) == null ||
-            tabRows(screen, 0, rows).singleOrNull() != 0
+            !hasTabStrip(screen[0], 0)
         ) return null
         val addTab = screen[0].runs.firstOrNull {
             it.columnWidth in 1..3 && it.text.trim() == "+"
@@ -141,7 +140,7 @@ internal object HerdrNavigationChrome {
     /** Close only a verified mobile Switch panel; desktop sidebars stay expanded. */
     fun switcherClose(screen: List<TerminalLine>, columns: Int, rows: Int): Pair<Int, Int>? {
         if (mobileSwitcherBody(screen, columns, rows) == null) return null
-        val hasTopTabs = tabRows(screen, 0, rows).singleOrNull() == 0
+        val hasTopTabs = hasTabStrip(screen[0], 0)
         for (top in mobileBarTops(rows, hasTopTabs)) {
             val header = screen[top]
             val divider = header.text.indexOf('│')
@@ -198,7 +197,7 @@ internal object HerdrNavigationChrome {
         // The grouped desktop sidebar shares the mobile list, without a Switch
         // header or the legacy Spaces footer. sidebarColumns verified its
         // collapse control and tab strip; crop away the independent pane text.
-        if (screen[0].runs.any { it.startColumn == sidebar - 1 && it.columnWidth == 1 && it.text == "«" }) {
+        if (hasGlyphAt(screen[0], sidebar - 1, '«')) {
             return isNewWorkspaceActionCell(screen[row], column, sidebar - 1)
         }
         if (screen[0].text.substringBefore('│').trim() != "spaces") return false
@@ -236,7 +235,7 @@ internal object HerdrNavigationChrome {
             return isGroupedSpaceHeading(screen[row], column, columns)
         }
         if (column >= sidebar - 1) return false
-        if (screen[0].runs.any { it.startColumn == sidebar - 1 && it.columnWidth == 1 && it.text == "«" }) {
+        if (hasGlyphAt(screen[0], sidebar - 1, '«')) {
             return isGroupedSpaceHeading(screen[row], column, sidebar - 1)
         }
         if (row == 0 || screen[0].text.substringBefore('│').trim() != "spaces") return false
@@ -263,12 +262,28 @@ internal object HerdrNavigationChrome {
     private fun sidebarColumns(screen: List<TerminalLine>, columns: Int): Int? {
         val header = screen.firstOrNull() ?: return null
         // Herdr's grouped sidebar has a single collapse control and no vertical
-        // rule. Verify both that control and the independent tab strip before
-        // assigning a pane rectangle; API/client width differences alone are not evidence.
-        header.runs.firstOrNull { run ->
-            run.startColumn in 3 until minOf(200, columns - 1) && run.columnWidth == 1 &&
-                run.text == "«" && tabRows(screen, run.startColumn + 1, screen.size).size == 1
-        }?.let { return it.startColumn + 1 }
+        // rule. Adjacent dim sidebar cells can share the collapse glyph's style
+        // and merge into one TerminalRun, so locate '«' by run/cell column and
+        // verify the independent tab strip before assigning a pane rectangle.
+        var fallbackColumn = 0
+        for (run in header.runs) {
+            val bounds = TerminalLineGeometry.runColumns(run, fallbackColumn)
+            fallbackColumn = maxOf(fallbackColumn, bounds.last + 1)
+            var localOffset = run.text.indexOf('«')
+            while (localOffset >= 0) {
+                val singleRunLine = TerminalLine.styled(
+                    listOf(run.copy(startColumn = bounds.first, columnWidth = bounds.last - bounds.first + 1)),
+                )
+                val collapseColumn = TerminalLineGeometry.columnAtOffset(singleRunLine, localOffset)
+                if (collapseColumn in 3 until minOf(200, columns - 1) &&
+                    hasGlyphAt(header, collapseColumn, '«') &&
+                    tabRows(screen, collapseColumn + 1, screen.size).size == 1
+                ) {
+                    return collapseColumn + 1
+                }
+                localOffset = run.text.indexOf('«', localOffset + 1)
+            }
+        }
         val dividerOffset = header.text.indexOf('│')
         if (dividerOffset < 0 || header.text.take(dividerOffset).trim() !in listOf("spaces", "machines")) return null
         val dividerColumn = TerminalLineGeometry.columnAtOffset(header, dividerOffset)
@@ -283,13 +298,23 @@ internal object HerdrNavigationChrome {
         return dividerColumn + 1
     }
 
-    private fun tabRows(screen: List<TerminalLine>, sidebarColumns: Int, rows: Int): List<Int> {
-        // The client renders the new-tab control as a separate three-cell run.
-        // A tab label can be arbitrary; pane output containing '+' stays selectable.
-        return listOf(0, rows - 1).filter { candidate ->
-            screen[candidate].runs.any { run ->
-                run.startColumn >= sidebarColumns && run.columnWidth in 1..3 && run.text.trim() == "+"
+    private fun hasTabStrip(line: TerminalLine, sidebarColumns: Int, exactPadded: Boolean = false): Boolean =
+        line.runs.any { run ->
+            run.startColumn >= sidebarColumns && if (exactPadded) {
+                run.columnWidth == 3 && run.text == " + "
+            } else {
+                run.columnWidth in 1..3 && run.text.trim() == "+"
             }
         }
+
+    private fun tabRows(screen: List<TerminalLine>, sidebarColumns: Int, rows: Int): List<Int> {
+        // The client renders the new-tab control as a separate three-cell run (" + ").
+        // A tab label can be arbitrary; pane output containing '+' stays selectable.
+        val candidates = listOf(0, rows - 1).filter { hasTabStrip(screen[it], sidebarColumns) }
+        if (candidates.size <= 1) return candidates
+        // Pane footers or diffs on the opposite edge can emit a single-cell '+'.
+        // Prefer the unique exact three-cell new-tab control when both rows match.
+        val exact = candidates.filter { hasTabStrip(screen[it], sidebarColumns, exactPadded = true) }
+        return if (exact.size == 1) exact else candidates
     }
 }

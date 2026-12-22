@@ -117,6 +117,46 @@ class HerdrPaneHistoryTest {
         }
     }
 
+    @Test fun streamingOutputGrowthAtBottomDoesNotDiscardValidAgySnapshot() {
+        val choice = HerdrStartupChoice("/usr/bin/herdr", "default")
+        var gets = 0
+        val result = readHerdrPaneHistory({ command ->
+            val output = fixtureResponse(command, agent = "agy")
+            if ("'get'" in command) {
+                val maxOffset = if (++gets == 1) 200 else 208
+                output.copy(stdout = output.stdout.toString(Charsets.UTF_8)
+                    .replace("\"viewport_rows\":24", "\"max_offset_from_bottom\":$maxOffset,\"viewport_rows\":24")
+                    .toByteArray())
+            } else output
+        }, choice, null, false)
+        assertTrue("Growing scrollback at offset 0 must keep the atomic snapshot", result is HerdrHistoryRead.Available)
+        assertEquals(1000, (result as HerdrHistoryRead.Available).history.lines.size)
+
+        // Shrinking history (clear/fullscreen reset) or changing remote offset must still retry.
+        gets = 0
+        val shrunk = readHerdrPaneHistory({ command ->
+            val output = fixtureResponse(command, agent = "agy")
+            if ("'get'" in command) {
+                val maxOffset = if (++gets == 1) 200 else 0
+                output.copy(stdout = output.stdout.toString(Charsets.UTF_8)
+                    .replace("\"viewport_rows\":24", "\"max_offset_from_bottom\":$maxOffset,\"viewport_rows\":24")
+                    .toByteArray())
+            } else output
+        }, choice, null, false)
+        assertTrue("Shrunk scrollback must still retry", shrunk is HerdrHistoryRead.Retry)
+
+        gets = 0
+        val scrolled = readHerdrPaneHistory({ command ->
+            val output = fixtureResponse(command, agent = "agy", offset = if ("'get'" in command && ++gets == 2) 6 else 0)
+            if ("'get'" in command) {
+                output.copy(stdout = output.stdout.toString(Charsets.UTF_8)
+                    .replace("\"viewport_rows\":24", "\"max_offset_from_bottom\":200,\"viewport_rows\":24")
+                    .toByteArray())
+            } else output
+        }, choice, null, false)
+        assertTrue("Changed remote offset during read must still retry", scrolled is HerdrHistoryRead.Retry)
+    }
+
     @Test fun agentReplacementDuringCaptureDiscardsTheOldTranscript() {
         var gets = 0
         val result = readHerdrPaneHistory({ command ->

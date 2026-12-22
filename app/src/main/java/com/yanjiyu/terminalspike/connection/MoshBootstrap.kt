@@ -96,11 +96,15 @@ internal class MoshBootstrapResult(
         val choice = herdrChoice ?: return null
         val sideChannel = sshSideChannel ?: return null
         val runner = TmuxCommandRunner { command ->
-            readBoundedExecOutput(sideChannel.openExec(command), HERDR_AGENT_EXEC_LIMITS).use { output ->
+            sideChannel.runBackgroundExec(command, HERDR_AGENT_EXEC_LIMITS).use { output ->
                 TmuxExecOutput(output.stdout.copyOf(), output.exitStatus)
             }
         }
         return captureHerdrAgentStates(runner, choice)
+    }
+
+    fun clearBackgroundReconnectCooldown() {
+        sshSideChannel?.clearBackgroundReconnectCooldown()
     }
 
     fun captureInputContext(): TerminalInputContext {
@@ -171,7 +175,7 @@ internal class MoshBootstrapResult(
     }
 
     fun refreshTmuxIdentity(): Boolean {
-        val runner = sshSideChannel?.tmuxCommandRunner() ?: return false
+        val runner = sshSideChannel?.backgroundTmuxCommandRunner() ?: return false
         val executable = synchronized(this) { tmuxExecutable } ?: queryTmuxExecutable(runner)
             ?: return false
         tmuxTasks.refresh(runner, executable)
@@ -205,7 +209,7 @@ internal class MoshBootstrapResult(
             tmuxExecutable to tmuxLiveHistoryRefreshPending
         }
         executable ?: return null
-        val metadataRunner = sideChannel.tmuxCommandRunner()
+        val metadataRunner = sideChannel.backgroundTmuxCommandRunner()
         val targetSessionId = synchronized(this) { attachedTmuxSessionId } ?: resolveNewTmuxSessionId(
             metadataRunner,
             synchronized(this) { tmuxSessionsBeforeStart },
@@ -215,7 +219,7 @@ internal class MoshBootstrapResult(
         }
         val capture = captureTmuxPane(
             metadataRunner = metadataRunner,
-            historyRunner = sideChannel.tmuxHistoryCommandRunner(),
+            historyRunner = sideChannel.backgroundHistoryCommandRunner(),
             executable = executable,
             sessionId = targetSessionId,
             authoritative = authoritative && includeHistory,
@@ -234,8 +238,8 @@ internal class MoshBootstrapResult(
         val executable = synchronized(this) { tmuxExecutable } ?: return null
         val sessionId = synchronized(this) { attachedTmuxSessionId } ?: return null
         val capture = captureTmuxPane(
-            metadataRunner = sideChannel.tmuxCommandRunner(),
-            historyRunner = sideChannel.tmuxHistoryCommandRunner(),
+            metadataRunner = sideChannel.backgroundTmuxCommandRunner(),
+            historyRunner = sideChannel.backgroundHistoryCommandRunner(),
             executable = executable,
             sessionId = sessionId,
             pageRequest = request,
@@ -272,7 +276,7 @@ internal class MoshBootstrapResult(
 
     fun queryTmuxSessionCatalog(includePreviews: Boolean = false): TmuxSessionCatalog =
         sshSideChannel?.let { sideChannel ->
-            queryTmuxSessionCatalog(sideChannel.tmuxCommandRunner(), includePreviews).let { catalog ->
+            queryTmuxSessionCatalog(sideChannel.backgroundTmuxCommandRunner(), includePreviews).let { catalog ->
                 catalog.copy(sessions = catalog.sessions.map { it.copy(taskStatus = tmuxTasks.sessionStatus(it.id)) })
             }.copy(
                 activeSessionId = synchronized(this) { attachedTmuxSessionId },
@@ -333,9 +337,16 @@ private fun MoshSshExecSession.tmuxHistoryCommandRunner(): TmuxCommandRunner =
         }
     }
 
+private fun MoshSshExecSession.backgroundTmuxCommandRunner(): TmuxCommandRunner =
+    TmuxCommandRunner { command ->
+        runBackgroundExec(command, TMUX_MOSH_EXEC_LIMITS).use { output ->
+            TmuxExecOutput(output.stdout.copyOf(), output.exitStatus)
+        }
+    }
+
 private fun MoshSshExecSession.backgroundHistoryCommandRunner(): TmuxCommandRunner =
     TmuxCommandRunner { command ->
-        readBoundedExecOutput(openBackgroundExec(command), TMUX_HISTORY_MOSH_EXEC_LIMITS).use { output ->
+        runBackgroundExec(command, TMUX_HISTORY_MOSH_EXEC_LIMITS).use { output ->
             TmuxExecOutput(output.stdout.copyOf(), output.exitStatus)
         }
     }
@@ -681,6 +692,13 @@ internal interface MoshSshExecSession : AutoCloseable, RemoteImageUploadConnecti
 
     /** Opens a read-only background exec channel, allowing Mosh side channels to reuse one live replacement. */
     fun openBackgroundExec(command: String): MoshExecChannel = openExec(command)
+
+    /** Executes one read-only background command with bounded output limits. */
+    fun runBackgroundExec(command: String, limits: MoshExecLimits): BoundedExecOutput =
+        readBoundedExecOutput(openBackgroundExec(command), limits)
+
+    /** Clears any failed-reconnect backoff after connectivity changes. */
+    fun clearBackgroundReconnectCooldown() = Unit
 
     /** Acquire transport before project work; a workspace creation must never be replayed. */
     fun <T> withLiveProjectSession(operation: (MoshSshExecSession) -> T): T = operation(this)

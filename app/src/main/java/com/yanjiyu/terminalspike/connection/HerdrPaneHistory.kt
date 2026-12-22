@@ -159,7 +159,21 @@ internal fun readHerdrPaneHistory(
                 require(finalPane?.get("rect") == rect)
                 throw RetryHerdrHistoryRead()
             }
-            if (before["revision"] != after["revision"] || before["scroll"] != after["scroll"]) throw RetryHerdrHistoryRead()
+            if (before["revision"] != after["revision"]) throw RetryHerdrHistoryRead()
+            val afterScroll = after["scroll"] as? JsonObject ?: throw RetryHerdrHistoryRead()
+            val afterViewportRows = (afterScroll["viewport_rows"] as? JsonPrimitive)?.intOrNull
+            val afterOffset = (afterScroll["offset_from_bottom"] as? JsonPrimitive)?.intOrNull
+            val afterMaxOffset = (afterScroll["max_offset_from_bottom"] as? JsonPrimitive)?.intOrNull
+            // Streaming output at live bottom grows max_offset_from_bottom during the SSH
+            // round-trip without invalidating Herdr's atomic pane.read snapshot.
+            val scrollConsistent = afterViewportRows == viewportRows && afterOffset == offset &&
+                when {
+                    maximumOffset == null -> afterMaxOffset == null
+                    afterMaxOffset == null -> false
+                    offset == 0 -> afterMaxOffset >= maximumOffset
+                    else -> afterMaxOffset == maximumOffset
+                }
+            if (!scrollConsistent) throw RetryHerdrHistoryRead()
             val lines = parseHerdrHistoryRows(content, columns, rows) ?: return@run null
             // Full-screen Codex can own its transcript while Herdr's ANSI read contains only
             // the visible grid. An empty native scroll range would swallow its mouse gestures.

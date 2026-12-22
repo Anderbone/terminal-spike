@@ -1,3 +1,3 @@
-• Keep your custom terminal keyboard when switching between built-in presets. Select Custom to return to it.
-• Replace a shortcut in place while keeping the surrounding keys in order.
-• Add the Command snippets shortcut from the full accessory-key list or find it by searching.
+• Keep Herdr scrolling smooth through long Mosh sessions and streaming agent output by recovering the background SSH channel automatically.
+• Recognize agy panes and render Unicode symbols such as ⏵ with the bundled Noto Sans Symbols 2 fallback.
+• Improve Herdr grouped sidebar and tab detection, compact sidebar swipes, and wrapped plain URL links in panes.
